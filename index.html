@@ -93,8 +93,20 @@
   #draftBar .btns{margin-top:6px}
   #draftBar button,#nameForm button{padding:4px 12px;font-size:13px}
   button.primary{border-color:var(--gold);color:var(--gold2)}
-  #nameForm{display:flex;gap:6px;margin-bottom:12px}
-  #nameForm input{flex:1;min-width:0;padding:4px 8px}
+  #nameForm{margin-bottom:12px}
+  #nameForm input{padding:5px 8px}
+  #nameForm .btns{margin-top:6px}
+  .o-file,select.o-file{color:#8fe3b0}
+  .o-web,select.o-web{color:#9db4ff}
+  .o-draft,select.o-draft{color:var(--gold2)}
+  optgroup{color:var(--muted);background:var(--panel2)}
+  #where{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 12px;font-size:12px}
+  #whereText{min-width:0;overflow-wrap:anywhere}
+  #where button{flex:none;padding:2px 8px;font-size:12px;color:#8fe3b0}
+  #folderRow{display:flex;gap:5px;margin-bottom:12px}
+  #folderRow button{flex:1;padding:4px 2px;font-size:12px}
+  #folderRow #link,#folderRow #reconnect,#folderRow #importDir{color:#8fe3b0}
+  #folderNote{margin:-6px 0 12px;font-size:12px;color:var(--muted)}
   dialog{width:min(580px,92vw);max-height:90vh;padding:16px;color:var(--text);background:var(--panel);border:1px solid var(--gold);border-radius:10px;box-shadow:0 18px 60px rgba(0,0,0,.7)}
   dialog::backdrop{background:rgba(0,0,0,.65)}
   dialog h3{margin:0 0 4px;font:600 16px/1.3 Georgia,serif;color:var(--gold2);overflow-wrap:anywhere}
@@ -139,10 +151,20 @@
         <div id="draftMsg"></div>
         <div class="btns"><button id="save" class="primary">Save</button><button id="discard">Discard</button></div>
       </div>
+      <div id="where" hidden><span id="whereText"></span><button id="move" type="button" title="Turn this browser loadout into a file in your folder">Move to folder</button></div>
       <form id="nameForm" hidden>
         <input id="nameIn" type="text" maxlength="60" aria-label="Loadout name" autocomplete="off">
-        <button class="primary" type="submit">OK</button><button id="nameCancel" type="button">Cancel</button>
+        <div class="btns"><button id="nameOk" class="primary" type="submit">OK</button><button id="nameAlt" type="button">Save in browser</button><button id="nameCancel" type="button">Cancel</button></div>
       </form>
+      <div id="folderRow">
+        <button id="link" title="Keep loadouts as .json files in a folder on your computer">Link folder…</button>
+        <button id="reconnect" hidden>Reconnect folder</button>
+        <button id="unlink" hidden>Unlink folder</button>
+        <button id="importDir" hidden title="Add every layout file in a folder to your browser loadouts">Import folder…</button>
+        <button id="backup" title="Download every saved loadout as one file">Back up all</button>
+      </div>
+      <input id="dirFile" type="file" webkitdirectory hidden>
+      <div id="folderNote" hidden></div>
       <div class="pts">
         <div><b id="used">0</b> <span>/ <span id="limitTxt">150</span> points</span></div>
         <label>Limit <input id="limit" type="number" min="1" max="500" step="1"></label>
@@ -286,7 +308,7 @@ function removalSet(i) {
 /* ---------- actions ---------- */
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); }
 const snap = () => ({a: [...alloc], c: [...choice]});
-function pushUndo() { if (!cur) draft.dirty = true; undoS.push(snap()); if (undoS.length > 100) undoS.shift(); redoS.length = 0; }
+function pushUndo() { want = null; if (!cur) draft.dirty = true; undoS.push(snap()); if (undoS.length > 100) undoS.shift(); redoS.length = 0; }
 function restore(sn) { alloc.clear(); sn.a.forEach(i => alloc.add(i)); choice.clear(); sn.c.forEach(([i, k]) => choice.set(i, k)); afterChange(); }
 function undo() { if (!undoS.length) return; if (!cur) draft.dirty = true; redoS.push(snap()); restore(undoS.pop()); }
 function redo() { if (!redoS.length) return; if (!cur) draft.dirty = true; undoS.push(snap()); restore(redoS.pop()); }
@@ -343,18 +365,25 @@ function updateUI() {
 }
 
 /* ---------- share link & loadouts ---------- */
-// Saved loadouts auto-save as you edit them. Anything else (new, imported, shared link)
-// is the "unsaved tree" and only joins the list when you press Save.
+// A tree lives in one of three places: a .json file in the linked folder (changes are written to
+// the file), a browser loadout (changes stay in this browser), or the single "unsaved tree"
+// (new, imported, shared link) which only joins a list when you press Save.
 const LS = 'poe-atlas-3.30';
 const LS2 = LS + '-v2';
 const SEEDS = [];                     // [name, hash] pairs added on very first run
-const FORMAT = 'poe-atlas-layout';
+const FORMAT = 'poe-atlas-layout', BACKUP = 'poe-atlas-backup';
+const PENDING = LS2 + '-pending';            // file changes not yet confirmed on disk
 const blankDraft = () => ({name: '', h: '', imported: false, dirty: false});
-let saved = [];                              // [{id, name, h}]
-let cur = null;                              // id of the open saved loadout, null = unsaved tree
+let saved = [];                              // browser loadouts [{id, name, h}]
+let cur = null;                              // id of the open loadout, null = unsaved tree
 let draft = blankDraft();
+let want = null;                             // folder loadout to reopen once the folder is readable
+const folder = {handle: null, ready: false, entries: []};
+const canLink = typeof window.showDirectoryPicker === 'function';
+const canPickDir = 'webkitdirectory' in HTMLInputElement.prototype;   // read-only fallback
+const isFile = id => typeof id === 'string' && id.startsWith('f:');
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const findSaved = id => saved.find(l => l.id === id);
+const find = id => (isFile(id) ? folder.entries : saved).find(l => l.id === id);
 const slotCount = s => { const m = /(?:^|&)a=([^&]*)/.exec(s || ''); return m && m[1] ? m[1].split('.').length : 0; };
 const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 function uniqueName(name, exceptId) {
@@ -396,7 +425,9 @@ function loadStore() {
   const j = readStore();
   if (j) {
     saved = goodList(j.loadouts); draft = Object.assign(blankDraft(), j.draft);
-    cur = findSaved(j.cur) ? j.cur : null; return;
+    if (isFile(j.cur)) { want = {id: j.cur, tree: String(j.curTree || '')}; cur = null; }
+    else cur = find(j.cur) ? j.cur : null;
+    return;
   }
   if (j === undefined) { try { localStorage.setItem(LS2 + '-unreadable', localStorage.getItem(LS2)); } catch (e) {} }
   // first run of this version: carry over the old three loadouts (the old data is left in place)
@@ -408,25 +439,45 @@ function loadStore() {
 }
 let warned = false;
 function persist() {
-  const h = enc();
-  if (cur) findSaved(cur).h = h; else draft.h = h;
+  const h = enc(), l = cur && find(cur);
+  if (l) { l.h = h; if (isFile(cur) && canon(h) !== l.savedKey) queueWrite(l); }
+  else draft.h = h;
   try { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); } catch (e) {}
-  try { localStorage.setItem(LS2, JSON.stringify({loadouts: saved, cur, draft})); warned = false; }
-  catch (e) { if (!warned) { warned = true; toast('Couldn’t save – browser storage is full or blocked. Use Export to keep your tree.'); } }
+  try {
+    localStorage.setItem(LS2, JSON.stringify({loadouts: saved, cur: cur || (want && want.id) || null,
+      curTree: isFile(cur) ? h : (want ? want.tree : undefined), draft}));
+    warned = false;
+  } catch (e) { if (!warned) { warned = true; toast('Couldn’t save in the browser – storage is full or blocked. Use Export to keep your tree.'); } }
   renderLoadouts();
 }
 
 /* ---------- loadout list ---------- */
 function renderLoadouts() {
   const sel = $('loadSel'), pts = n => `${n} pt${n === 1 ? '' : 's'}`;
+  const option = (text, value, cls) => { const o = new Option(text, value); o.className = cls; return o; };
+  const group = (label, list, cls) => {
+    if (!list.length) return;
+    const g = document.createElement('optgroup'); g.label = label;
+    list.forEach(l => g.appendChild(option(`${l.name} — ${pts(l.id === cur ? used() : slotCount(l.h))}`, l.id, cls)));
+    sel.appendChild(g);
+  };
   sel.textContent = '';
   if (!cur || draft.h) {
     const n = cur ? slotCount(draft.h) : used();
-    sel.add(new Option(draft.name ? `● Unsaved: ${draft.name} — ${pts(n)}` : (n ? `● Unsaved tree — ${pts(n)}` : '● Blank tree (unsaved)'), ''));
+    sel.add(option(draft.name ? `● Unsaved: ${draft.name} — ${pts(n)}` : (n ? `● Unsaved tree — ${pts(n)}` : '● Blank tree (unsaved)'), '', 'o-draft'));
   }
-  saved.forEach(l => sel.add(new Option(`${l.name} — ${pts(l.id === cur ? used() : slotCount(l.h))}`, l.id)));
+  if (folder.ready) group(`Folder: ${folder.handle.name}`, folder.entries, 'o-file');
+  group('This browser', saved, 'o-web');
   sel.value = cur || '';
-  $('rename').disabled = $('del').disabled = !cur;
+  sel.className = cur ? (isFile(cur) ? 'o-file' : 'o-web') : 'o-draft';
+  const l = cur && find(cur);
+  $('rename').disabled = $('del').disabled = !l;
+  $('where').hidden = !l;
+  if (l) {
+    $('whereText').className = isFile(cur) ? 'o-file' : 'o-web';
+    $('whereText').textContent = isFile(cur) ? `● File “${l.file}” in your folder` : '● Saved in this browser only';
+  }
+  $('move').hidden = !l || isFile(cur) || !folder.ready;
   $('draftBar').hidden = !!cur;
   if (!cur) {
     const blank = !used() && !draft.imported;
@@ -434,57 +485,297 @@ function renderLoadouts() {
       : (blank ? 'Blank tree. Save it to add it to your loadouts.' : 'This tree isn’t saved to your loadouts yet.');
     $('discard').hidden = blank;
   }
+  $('link').hidden = !canLink || !!folder.handle;
+  $('reconnect').hidden = !folder.handle || folder.ready;
+  $('unlink').hidden = !folder.handle;
+  $('importDir').hidden = canLink || !canPickDir;
+  const note = !canLink ? (canPickDir ? 'This browser can import a folder but can’t save back to it. Linking needs Chrome or Edge on a computer.'
+                                      : 'Linking a folder needs Chrome or Edge on a computer.')
+    : (folder.handle && !folder.ready ? `Folder “${folder.handle.name}” isn’t connected. Press Reconnect to see its loadouts.` : '');
+  $('folderNote').textContent = note; $('folderNote').hidden = !note;
 }
 function show() {
-  const l = cur && findSaved(cur); if (!l) cur = null;
+  const l = cur && find(cur); if (!l) cur = null;
   dec(l ? l.h : draft.h); undoS.length = 0; redoS.length = 0; closeChoose(); closeName(); afterChange();
 }
-function switchTo(id) { cur = id || null; show(); }
+function switchTo(id) {
+  want = null; cur = id || null; show();
+  const l = cur && find(cur);
+  if (l && l.partial) toast('Some nodes in this file don’t fit this tree. Editing it will remove them from the file.');
+}
 const draftHasWork = () => !!(cur ? draft.h : enc());
 const okToReplaceDraft = why => !draftHasWork() || confirm(`${why}\n\nYour current unsaved tree will be thrown away.`);
 function newTree() {
   if (!okToReplaceDraft('Start a new blank tree?')) return;
-  draft = blankDraft(); cur = null; show();
+  want = null; draft = blankDraft(); cur = null; show();
 }
 function discardDraft() {
   if ((!draft.imported || draft.dirty) && !confirm('Discard this unsaved tree? This can’t be undone.')) return;
   draft = blankDraft(); cur = null; show(); toast('Discarded');
 }
-function deleteCurrent() {
-  const k = saved.findIndex(l => l.id === cur); if (k < 0) return;
-  if (!confirm(`Delete the loadout “${saved[k].name}”? This can’t be undone.`)) return;
-  saved.splice(k, 1); const next = saved[Math.min(k, saved.length - 1)]; cur = next ? next.id : null; show(); toast('Loadout deleted');
+async function deleteCurrent() {
+  const l = cur && find(cur); if (!l) return;
+  const file = isFile(cur);
+  if (!confirm(file ? `Delete the file “${l.file}” from your folder?\n\nThis removes the file permanently.`
+                    : `Delete the loadout “${l.name}”? This can’t be undone.`)) return;
+  const list = file ? folder.entries : saved, k = list.indexOf(l);
+  if (file) {
+    try { await io(async () => { await folder.handle.removeEntry(l.file); setPending(l.file, null); folder.entries = folder.entries.filter(x => x !== l); }); }
+    catch (e) { toast('Couldn’t delete that file'); return; }
+  } else saved.splice(k, 1);
+  const left = file ? folder.entries : saved, next = left[Math.min(k, left.length - 1)];
+  if (cur === l.id) { cur = next ? next.id : null; show(); } else persist();
+  toast(file ? 'File deleted' : 'Loadout deleted');
 }
 let nameMode = '';
 function openName(mode) {
-  nameMode = mode; const f = $('nameForm'), i = $('nameIn');
-  let dflt = mode === 'rename' ? findSaved(cur).name : draft.name;
-  if (!dflt) { let k = saved.length + 1; while (saved.some(l => l.name === `Loadout ${k}`)) k++; dflt = `Loadout ${k}`; }
+  nameMode = mode; const f = $('nameForm'), i = $('nameIn'), choosing = mode === 'save' && folder.ready;
+  let dflt = mode === 'rename' ? find(cur).name : draft.name;
+  if (!dflt) { const all = [...saved, ...folder.entries]; let k = all.length + 1; while (all.some(l => l.name === `Loadout ${k}`)) k++; dflt = `Loadout ${k}`; }
+  $('nameOk').textContent = choosing ? 'Save to folder' : (mode === 'save' ? 'Save' : 'Rename');
+  $('nameAlt').hidden = !choosing;
   f.hidden = false; i.value = dflt; i.focus(); i.select();
 }
 function closeName() { $('nameForm').hidden = true; nameMode = ''; }
-function submitName() {
+async function submitName(inBrowser) {
   const name = cleanName($('nameIn').value); if (!name) { toast('Type a name first'); return; }
-  if (nameMode === 'rename' && cur) { findSaved(cur).name = uniqueName(name, cur); closeName(); persist(); toast('Renamed'); }
-  else if (nameMode === 'save' && !cur) {
-    const l = {id: newId(), name: uniqueName(name), h: enc()};
-    saved.push(l); cur = l.id; draft = blankDraft(); closeName(); persist(); toast(`Saved “${l.name}”`);
-  } else closeName();
+  const mode = nameMode; closeName();
+  if (mode === 'rename' && cur) {
+    const l = find(cur); if (!l) return;
+    if (isFile(cur)) { try { await renameFile(l, name); } catch (e) { toast('Couldn’t rename that file'); refresh(); return; } }
+    else l.name = uniqueName(name, cur);
+    persist(); toast('Renamed');
+  } else if (mode === 'save' && !cur) {
+    want = null;
+    if (folder.ready && !inBrowser) {
+      const h = enc(), mine = draft;
+      let e; try { e = await addFile(name, h); } catch (err) { toast('Couldn’t write to the folder – the tree is still unsaved'); return; }
+      if (!cur && draft === mine) { cur = e.id; draft = blankDraft(); }
+      persist(); toast(`Saved “${e.file}” to your folder`);
+    } else {
+      const l = {id: newId(), name: uniqueName(name), h: enc()};
+      saved.push(l); cur = l.id; draft = blankDraft(); persist(); toast(`Saved “${l.name}” in this browser`);
+    }
+  }
+}
+async function moveToFolder() {
+  const l = cur && !isFile(cur) && find(cur); if (!l || !folder.ready) return;
+  const h = l.h;
+  let e; try { e = await addFile(l.name, h); } catch (err) { toast('Couldn’t write to the folder – the loadout stays in the browser'); return; }
+  const now = find(l.id);                      // it may have been edited while the file was being written
+  if (now) { if (canon(now.h) !== e.savedKey) { e.h = now.h; queueWrite(e); } saved = saved.filter(x => x.id !== l.id); }
+  if (cur === l.id) cur = e.id;
+  persist(); toast(`Moved to “${e.file}” in your folder`);
+}
+
+/* ---------- linked folder ---------- */
+// every disk operation goes through one queue, so scans, writes and renames never overlap
+let chain = Promise.resolve();
+const io = fn => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
+function idb(mode, fn) {                      // the folder permission handle survives reloads in IndexedDB
+  return new Promise((res, rej) => {
+    const o = indexedDB.open('poe-atlas-folder', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('h');
+    o.onerror = () => rej(o.error);
+    o.onsuccess = () => { const db = o.result, t = db.transaction('h', mode), r = fn(t.objectStore('h'));
+      t.oncomplete = () => { db.close(); res(r.result); }; t.onerror = t.onabort = () => { db.close(); rej(t.error); }; };
+  });
+}
+const fileStem = f => f.replace(/\.json$/i, '');
+function safeStem(name) {
+  const s = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/^[. ]+|[. ]+$/g, '');
+  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s) ? '_' + s : (s || 'atlas layout');
+}
+async function freeName(name, except) {       // never lands on an existing file (Windows ignores case)
+  const taken = new Set(); for await (const k of folder.handle.keys()) if (k !== except) taken.add(k.toLowerCase());
+  const stem = safeStem(name); let out = stem + '.json', k = 2;
+  while (taken.has(out.toLowerCase())) out = `${stem} (${k++}).json`;
+  return out;
+}
+async function writeText(file, text) {
+  const fh = await folder.handle.getFileHandle(file, {create: true}), w = await fh.createWritable();
+  try { await w.write(text); await w.close(); } catch (e) { try { await w.abort(); } catch (x) {} throw e; }
+  return (await fh.getFile()).lastModified;
+}
+async function readEntry(file, f) {           // null when the file isn't a layout
+  if (f.size > 1e6) return null;
+  try {
+    const r = readLayout(JSON.parse((await f.text()).replace(/^\uFEFF/, '')));
+    const t = buildTree(r.ids, r.choices), h = encTree(t.set, t.ch);
+    return {id: 'f:' + file, file, name: fileStem(file), h, savedKey: canon(h), mtime: f.lastModified, partial: t.skipped > 0, queued: false};
+  } catch (e) { return null; }
+}
+const unwritten = e => e.queued || canon(e.h) !== e.savedKey;
+async function scan() {
+  const found = [];
+  for await (const fh of folder.handle.values()) {
+    if (fh.kind !== 'file' || !/\.json$/i.test(fh.name)) continue;
+    const old = folder.entries.find(e => e.file === fh.name);
+    if (old && unwritten(old)) { found.push(old); continue; }
+    let f; try { f = await fh.getFile(); } catch (e) { continue; }
+    if (old && f.lastModified === old.mtime) { found.push(old); continue; }
+    const r = await readEntry(fh.name, f);
+    if (old && unwritten(old)) found.push(old);            // edited while we were reading
+    else if (r) found.push(old ? Object.assign(old, r) : r);
+  }
+  folder.entries = found.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+}
+const pendingMap = () => { try { return JSON.parse(localStorage.getItem(PENDING)) || {}; } catch (e) { return {}; } };
+function setPending(file, h) {
+  const p = pendingMap(); if (h === null) delete p[file]; else p[file] = h;
+  try { localStorage.setItem(PENDING, JSON.stringify(p)); } catch (e) {}
+}
+function rescue(name, h) {                    // never lose work: keep it as a browser loadout
+  const l = {id: newId(), name: uniqueName(`${name} (recovered)`), h}; saved.push(l); return l;
+}
+function queueWrite(e) {
+  setPending(e.file, e.h);
+  if (e.queued) return; e.queued = true;
+  io(async () => {
+    e.queued = false;
+    if (!folder.entries.includes(e)) return;
+    const h = e.h; if (canon(h) === e.savedKey) { setPending(e.file, null); return; }
+    const f = await (await folder.handle.getFileHandle(e.file)).getFile();
+    if (f.lastModified !== e.mtime) {          // touched outside this tab: don't overwrite a different tree
+      const disk = await readEntry(e.file, f); if (!disk || disk.savedKey !== e.savedKey) throw new Error('changed');
+    }
+    e.mtime = await writeText(e.file, stringify(layoutObject(e.name, h))); e.savedKey = canon(h); e.partial = false;
+    if (canon(e.h) === e.savedKey) setPending(e.file, null);
+  }).catch(err => writeFailed(e, err));
+}
+function writeFailed(e, err) {
+  if (!folder.entries.includes(e)) return;
+  const l = rescue(e.name, e.h); setPending(e.file, null);
+  folder.entries = folder.entries.filter(x => x !== e);
+  if (cur === e.id) cur = l.id;
+  if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+    folder.ready = false; folder.entries = [];
+    if (isFile(cur)) { cur = null; show(); }
+  }
+  persist(); toast(`Couldn’t save to “${e.file}” – your version is kept in this browser as “${l.name}”`);
+  refresh();
+}
+async function addFile(name, h) {
+  return io(async () => {
+    const file = await freeName(name), mtime = await writeText(file, stringify(layoutObject(fileStem(file), h)));
+    const e = {id: 'f:' + file, file, name: fileStem(file), h, savedKey: canon(h), mtime, partial: false, queued: false};
+    folder.entries.push(e); folder.entries.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+    return e;
+  });
+}
+async function renameFile(e, name) {
+  await io(async () => {
+    if (!folder.entries.includes(e)) return;
+    const old = e.file, target = await freeName(name, old); if (target === old) return;
+    const j = JSON.parse((await (await (await folder.handle.getFileHandle(old)).getFile()).text()).replace(/^\uFEFF/, ''));
+    const was = buildTree(readLayout(j).ids, readLayout(j).choices), same = canon(encTree(was.set, was.ch)) === e.savedKey;
+    j.name = fileStem(target); const text = stringify(j);
+    let mtime;
+    if (target.toLowerCase() === old.toLowerCase()) {      // same file as far as Windows is concerned
+      const tmp = await freeName(name + ' (renaming)'); await writeText(tmp, text);
+      await folder.handle.removeEntry(old); mtime = await writeText(target, text); await folder.handle.removeEntry(tmp);
+    } else { mtime = await writeText(target, text); await folder.handle.removeEntry(old); }
+    const wasOpen = cur === e.id;
+    Object.assign(e, {id: 'f:' + target, file: target, name: fileStem(target), mtime: same ? mtime : -1});  // -1: re-read it
+    if (wasOpen) cur = e.id;
+  });
+}
+function afterScan() {
+  if (isFile(cur)) {
+    const l = find(cur);
+    if (!l) {
+      const name = fileStem(cur.slice(2)); cur = null; closeName();
+      if (!draft.h) draft = {name, h: enc(), imported: false, dirty: true};
+      dec(draft.h); undoS.length = 0; redoS.length = 0; toast(`“${name}.json” is no longer in the folder`);
+    } else if (canon(l.h) !== canon(enc())) { dec(l.h); undoS.length = 0; redoS.length = 0; closeChoose(); }
+  } else if (want) {
+    if (!cur && find(want.id)) { cur = want.id; dec(find(cur).h); undoS.length = 0; redoS.length = 0; closeChoose(); closeName(); }
+    want = null;
+  }
+  recomputeReach(); updateHover(); updateUI(); persist(); draw();
+}
+function recoverPending() {                   // changes that never reached disk last time (tab closed, etc.)
+  const p = pendingMap(); let n = 0;
+  for (const [file, h] of Object.entries(p)) {
+    const e = folder.entries.find(x => x.file === file);
+    if (e && unwritten(e)) continue;
+    if (!e || canon(e.h) !== canon(h)) { rescue(fileStem(file), h); n++; }
+    setPending(file, null);
+  }
+  if (n) { persist(); toast('Some changes never reached the folder – they’re kept as “(recovered)” browser loadouts'); }
+}
+function lostFolder() {
+  folder.ready = false; folder.entries = [];
+  if (isFile(cur)) { want = {id: cur, tree: enc()}; cur = null; dec(draft.h); undoS.length = 0; redoS.length = 0; closeName(); }
+  recomputeReach(); updateUI(); persist(); draw();
+}
+async function connect(ask) {
+  const h = folder.handle; if (!h) return false;
+  try {
+    let p = await h.queryPermission({mode: 'readwrite'});
+    if (p !== 'granted' && ask) p = await h.requestPermission({mode: 'readwrite'});
+    if (p !== 'granted') { renderLoadouts(); return false; }
+    await io(scan);
+  } catch (e) {
+    lostFolder(); if (ask) toast('Couldn’t open the folder. If it was moved, press Unlink and link it again.'); return false;
+  }
+  folder.ready = true; afterScan(); recoverPending(); return true;
+}
+const signature = () => folder.entries.map(e => e.file + '|' + e.mtime).join('\n');
+async function refresh() {                    // pick up files changed outside the tool
+  if (!folder.ready) return;
+  const before = signature();
+  try { await io(scan); } catch (e) { lostFolder(); toast('Couldn’t read the folder any more'); return; }
+  if (signature() !== before) afterScan();
+}
+async function linkFolder() {
+  let h;
+  try { h = await window.showDirectoryPicker({id: 'atlas-loadouts', mode: 'readwrite'}); }
+  catch (e) { if (e.name !== 'AbortError') toast('The browser wouldn’t open that folder. Try a different one.'); return; }
+  folder.handle = h; folder.ready = false; folder.entries = []; want = null;
+  try { await idb('readwrite', s => s.put(h, LS)); } catch (e) {}
+  if (await connect(true)) toast(`Linked “${h.name}” – ${folder.entries.length} layout${folder.entries.length === 1 ? '' : 's'} found`);
+}
+async function unlinkFolder() {
+  if (!folder.handle || !confirm(`Unlink the folder “${folder.handle.name}”?\n\nIts files stay where they are.`)) return;
+  await chain;
+  const wasFile = isFile(cur);
+  folder.handle = null; folder.ready = false; folder.entries = []; want = null;
+  try { await idb('readwrite', s => s.delete(LS)); } catch (e) {}
+  if (wasFile) { cur = null; show(); } else persist();
+  toast('Folder unlinked');
+}
+async function restoreFolder() {              // at start-up: reopen the folder linked last time
+  if (!canLink) return;
+  let h; try { h = await idb('readonly', s => s.get(LS)); } catch (e) { return; }
+  if (h && !folder.handle) { folder.handle = h; await connect(false); renderLoadouts(); }
 }
 
 /* ---------- import & export ---------- */
-function layoutName() { return cur ? findSaved(cur).name : (draft.name || 'Atlas layout'); }
-function exportText() {
-  const nodes = [...alloc].filter(i => i !== START).map(i => {
+function layoutName() { const l = cur && find(cur); return l ? l.name : (draft.name || 'Atlas layout'); }
+function layoutObject(name, h) {
+  const {ids, choices} = parseHash(h), t = buildTree(ids, choices);
+  const nodes = [...t.set].filter(i => i !== START).map(i => {
     const n = N[i], o = {id: n.id, name: n.name};
-    if (n.vr) { const k = choice.get(i) ?? 0; o.choice = k; o.choiceText = n.vr[k].join(', '); }
+    if (n.vr) { const k = t.ch.get(i) ?? 0; o.choice = k; o.choiceText = n.vr[k].join(', '); }
     return o;
   });
-  const head = JSON.stringify({format: FORMAT, version: 1, game: '3.30', name: layoutName(), points: nodes.length}, null, 2).slice(0, -2);
-  return head + ',\n  "nodes": [' + nodes.map(o => '\n    ' + JSON.stringify(o)).join(',') + (nodes.length ? '\n  ' : '') + ']\n}\n';
+  return {format: FORMAT, version: 1, game: '3.30', name, points: nodes.length, nodes};
 }
-function readImport(text) {                   // returns {name, ids, choices} or throws a readable message
-  const t = String(text).replace(/^﻿/, '').trim();
+function stringify(o) {                       // readable JSON with one node per line
+  const {nodes, ...rest} = o, head = JSON.stringify(rest, null, 2).slice(0, -2);
+  return head + ',\n  "nodes": [' + nodes.map(n => '\n    ' + JSON.stringify(n)).join(',') + (nodes.length ? '\n  ' : '') + ']\n}\n';
+}
+const exportText = () => stringify(layoutObject(layoutName(), enc()));
+function readLayout(j) {
+  if (!j || j.format !== FORMAT || !Array.isArray(j.nodes)) throw 'This JSON file isn’t an atlas layout from this tool.';
+  if (j.version > 1) throw 'This layout was made by a newer version of the tool.';
+  const ids = [], choices = new Map();
+  j.nodes.forEach(o => { const id = Number(o && typeof o === 'object' ? o.id : o); ids.push(id); if (o && o.choice !== undefined) choices.set(id, Number(o.choice)); });
+  return {name: cleanName(j.name) || 'Imported layout', ids, choices};
+}
+function readImport(text) {                   // a layout, a link or a backup; throws a readable message
+  const t = String(text).replace(/^\uFEFF/, '').trim();
   if (!t) throw 'Paste a layout or choose a file first.';
   if (!t.startsWith('{')) {
     const frag = t.slice(t.indexOf('#') + 1);
@@ -492,20 +783,54 @@ function readImport(text) {                   // returns {name, ids, choices} or
     throw 'That isn’t a layout. Paste the exported JSON, or a link made with “Copy link”.';
   }
   let j; try { j = JSON.parse(t); } catch (e) { throw 'The JSON is incomplete or damaged. Check that all of it was copied.'; }
-  if (j.format !== FORMAT || !Array.isArray(j.nodes)) throw 'This JSON file isn’t an atlas layout from this tool.';
-  if (j.version > 1) throw 'This layout was made by a newer version of the tool.';
-  const ids = [], choices = new Map();
-  j.nodes.forEach(o => { const id = Number(o && typeof o === 'object' ? o.id : o); ids.push(id); if (o && o.choice !== undefined) choices.set(id, Number(o.choice)); });
-  return {name: cleanName(j.name) || 'Imported layout', ids, choices};
+  if (j.format === BACKUP && Array.isArray(j.layouts)) {
+    if (j.version > 1) throw 'This backup was made by a newer version of the tool.';
+    return {layouts: j.layouts.map(readLayout)};
+  }
+  return readLayout(j);
 }
 /* open a tree without saving it; returns an error message, '' on success, null if the user cancelled */
 function preview({name, ids, choices}) {
   const t = buildTree(ids, choices);
   if (t.set.size <= 1) return 'None of those nodes could be placed on this tree.';
   if (!okToReplaceDraft('Open this layout?')) return null;
-  draft = {name, h: encTree(t.set, t.ch), imported: true, dirty: false}; cur = null; show(); fit();
+  want = null; draft = {name, h: encTree(t.set, t.ch), imported: true, dirty: false}; cur = null; show(); fit();
   toast(t.skipped ? `Opened – ${t.skipped} node${t.skipped > 1 ? 's' : ''} didn’t fit this tree and ${t.skipped > 1 ? 'were' : 'was'} left out` : 'Opened as a preview – press Save to keep it');
   return '';
+}
+function restoreBackup(layouts, source = 'backup') {   // adds what's missing to the browser loadouts
+  // already here = same tree under the same name, or under the numbered copy ("name (2)") an earlier import made of it
+  const key = (name, h) => name.toLowerCase() + '|' + canon(h), have = new Set(), fresh = [];
+  [...saved, ...folder.entries].forEach(l => {
+    for (let n = l.name, prev; n !== prev; prev = n, n = n.replace(/ \(\d+\)$/, '')) have.add(key(n, l.h));
+  });
+  layouts.forEach(r => { const t = buildTree(r.ids, r.choices), h = encTree(t.set, t.ch); if (!have.has(key(r.name, h))) { have.add(key(r.name, h)); fresh.push({name: r.name, h}); } });
+  if (!fresh.length) return `Every loadout in that ${source} is already here.`;
+  const s = fresh.length > 1 ? 's' : '', old = layouts.length - fresh.length;
+  if (!confirm(`Add ${fresh.length} loadout${s} from this ${source} to this browser?${old ? `\n\n${old} already here will be skipped.` : ''}`)) return null;
+  fresh.forEach(f => saved.push({id: newId(), name: uniqueName(f.name), h: f.h}));
+  persist(); toast(`Imported ${fresh.length} loadout${s}`);
+  return '';
+}
+async function importFolder(files) {          // for browsers that can read a folder but not write to it
+  const found = [];
+  for (const f of files.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}))) {
+    if (!/\.json$/i.test(f.name) || f.size > 1e6) continue;
+    try {
+      const r = readLayout(JSON.parse((await f.text()).replace(/^\uFEFF/, '')));
+      r.name = cleanName(fileStem(f.name)) || r.name; found.push(r);
+    } catch (e) {}                            // not a layout: ignore it
+  }
+  if (!found.length) { toast('No layout files found in that folder'); return; }
+  const res = restoreBackup(found, 'folder'); if (res) toast(res);
+}
+function backupAll() {
+  const list = [...folder.entries, ...saved];
+  if (!list.length) { toast('No saved loadouts to back up yet'); return; }
+  const text = JSON.stringify({format: BACKUP, version: 1, layouts: list.map(l => layoutObject(l.name, l.h))}, null, 1);
+  const d = new Date(), two = n => String(n).padStart(2, '0');
+  download(text, `atlas loadouts backup ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.json`);
+  toast(`Backing up ${list.length} loadout${list.length > 1 ? 's' : ''}`);
 }
 const dlg = $('io');
 function openIO(mode) {
@@ -513,7 +838,7 @@ function openIO(mode) {
   const exp = mode === 'export', box = $('ioText');
   $('ioTitle').textContent = exp ? `Export “${layoutName()}”` : 'Import a layout';
   $('ioHelp').textContent = exp ? 'Download it as a file, or copy the text and send it to someone.'
-    : 'Choose a .json file, or paste the layout text (a “Copy link” address works too). It opens as a preview and isn’t saved until you press Save.';
+    : 'Choose a .json file, or paste the layout text (a “Copy link” address works too). A layout opens as a preview and isn’t saved until you press Save. “Back up all” files can be restored here.';
   box.readOnly = exp; box.value = exp ? exportText() : ''; box.placeholder = exp ? '' : 'Paste here…';
   $('ioErr').textContent = '';
   $('ioDownload').hidden = $('ioCopy').hidden = !exp; $('ioFileBtn').hidden = $('ioOpen').hidden = exp;
@@ -521,13 +846,13 @@ function openIO(mode) {
 }
 function doImport(text) {
   let res;
-  try { res = preview(readImport(text)); } catch (e) { res = typeof e === 'string' ? e : 'Couldn’t read that layout.'; }
+  try { const r = readImport(text); res = r.layouts ? restoreBackup(r.layouts) : preview(r); } catch (e) { res = typeof e === 'string' ? e : 'Couldn’t read that layout.'; }
   if (res === '') dlg.close(); else if (res) $('ioErr').textContent = res;
 }
-function download() {
+function download(text, filename) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([$('ioText').value], {type: 'application/json'}));
-  a.download = (layoutName().replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim() || 'atlas layout') + '.json';
+  a.href = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+  a.download = filename;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 async function copyText() {
@@ -541,13 +866,15 @@ function openHash(hs) {                       // a "Copy link" address was opene
   const p = parseHash(hs), t = buildTree(p.ids, p.choices);
   if (t.set.size <= 1) { toast('That link has no usable nodes'); return false; }
   const key = canon(encTree(t.set, t.ch));
-  const hit = saved.find(l => l.id === cur && canon(l.h) === key) || saved.find(l => canon(l.h) === key);
+  const all = [...folder.entries, ...saved];
+  const hit = all.find(l => l.id === cur && canon(l.h) === key) || all.find(l => canon(l.h) === key);
   if (hit) cur = hit.id;
   else if (draft.h && canon(draft.h) === key) cur = null;
   else {
     if (draft.h && !confirm('Open the shared tree?\n\nYour current unsaved tree will be thrown away.')) return false;
     draft = {name: 'Shared link', h: encTree(t.set, t.ch), imported: true, dirty: false}; cur = null;
   }
+  want = null;
   return true;
 }
 
@@ -970,18 +1297,29 @@ $('rename').onclick = () => openName('rename');
 $('del').onclick = deleteCurrent;
 $('save').onclick = () => openName('save');
 $('discard').onclick = discardDraft;
-$('nameForm').addEventListener('submit', e => { e.preventDefault(); submitName(); });
+$('nameForm').addEventListener('submit', e => { e.preventDefault(); submitName(false); });
+$('nameAlt').onclick = () => submitName(true);
+$('move').onclick = moveToFolder;
+$('link').onclick = linkFolder;
+$('reconnect').onclick = () => connect(true);
+$('unlink').onclick = unlinkFolder;
+$('backup').onclick = backupAll;
+$('importDir').onclick = () => $('dirFile').click();
+$('dirFile').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) importFolder(files); });
+addEventListener('focus', refresh);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+addEventListener('beforeunload', e => { if (folder.entries.some(unwritten)) { e.preventDefault(); e.returnValue = ''; } });
 $('nameCancel').onclick = closeName;
 $('import').onclick = () => openIO('import');
 $('export').onclick = () => openIO('export');
 $('ioClose').onclick = () => dlg.close();
-$('ioDownload').onclick = download;
+$('ioDownload').onclick = () => download($('ioText').value, safeStem(layoutName()) + '.json');
 $('ioCopy').onclick = copyText;
 $('ioOpen').onclick = () => doImport($('ioText').value);
 $('ioFileBtn').onclick = () => $('ioFile').click();
 $('ioFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  if (f.size > 1e6) { $('ioErr').textContent = 'That file is too big to be a layout.'; return; }
+  if (f.size > 2e7) { $('ioErr').textContent = 'That file is too big to be a layout.'; return; }
   doImport(await f.text());
 });
 addEventListener('hashchange', () => {
@@ -990,10 +1328,10 @@ addEventListener('hashchange', () => {
 addEventListener('storage', e => {            // keep two open tabs from overwriting each other
   if (e.key !== LS2) return;
   const j = readStore(); if (!j) return;
-  const mine = cur && findSaved(cur); saved = goodList(j.loadouts);
+  const mine = cur && find(cur); saved = goodList(j.loadouts);
   if (cur) {
     draft = Object.assign(blankDraft(), j.draft);
-    const l = findSaved(cur);
+    const l = find(cur);
     if (!l) { cur = null; draft = {name: mine ? mine.name : '', h: enc(), imported: false, dirty: true}; closeName(); }
     else if (canon(l.h) !== canon(enc())) { dec(l.h); undoS.length = 0; redoS.length = 0; closeChoose(); recomputeReach(); updateHover(); }
     const h = enc(); try { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); } catch (err) {}
@@ -1023,10 +1361,12 @@ $('share').onclick = async () => {
 /* ---------- boot ---------- */
 addEventListener('resize', resize);
 loadStore();
-openHash(location.hash.slice(1));
-{ const l = cur && findSaved(cur); dec(l ? l.h : draft.h); }
+// a reload while a folder file was open carries that tree in the address: it isn't a shared link
+if (!(want && canon(location.hash.slice(1)) === canon(want.tree))) openHash(location.hash.slice(1));
+{ const l = cur && find(cur); dec(l ? l.h : draft.h); }
 recomputeReach(); buildChips(); updateUI(); renderLoadouts();
 resize(); persist();
+restoreFolder();
 })();
 </script>
 </body>
