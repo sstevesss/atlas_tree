@@ -112,6 +112,27 @@
   dialog h3{margin:0 0 4px;font:600 16px/1.3 Georgia,serif;color:var(--gold2);overflow-wrap:anywhere}
   dialog p{margin:0 0 10px;color:var(--muted);font-size:13px}
   textarea{height:min(300px,45vh);resize:vertical;font:12px/1.45 Consolas,monospace;white-space:pre}
+  #shot{width:min(1500px,97vw);height:94vh;max-height:94vh;padding:0;overflow:hidden}
+  #shot[open]{display:flex}
+  #shotView{position:relative;flex:1;min-width:0;min-height:0;background:#05060a}
+  #shotCv{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+  #shotZoomBtns{position:absolute;right:10px;bottom:10px;display:flex;gap:5px}
+  #shotTip{position:absolute;z-index:2;pointer-events:none;padding:3px 8px;font-size:12px;white-space:nowrap;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+  #shotSide{width:300px;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line)}
+  #shotBody{flex:1;overflow-y:auto;padding:14px}
+  #shotStatus{margin:8px 0;font-size:13px} #shotStatus.big{font:600 22px/1.25 Georgia,serif;color:var(--gold2)}
+  #shotBusy{height:6px;border-radius:3px;background:var(--panel2);overflow:hidden} #shotBusy i{display:block;height:100%;width:0;background:var(--gold)}
+  #shotMatch{margin:-4px 0 8px;font-size:13px;color:#8fe3b0}
+  #shotWarn div{margin:0 0 8px;padding:7px 9px;font-size:13px;border:1px solid #6b5320;border-radius:7px;background:#221b0c}
+  #shotBody label.line{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;font-size:13px}
+  #shotChoices label{display:block;margin:0 0 8px;font-size:12px;color:var(--muted)}
+  #shotChoices select{display:block;width:100%;margin-top:3px;padding:4px;font:inherit;font-size:12px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px}
+  #shotBody h4{margin:14px 0 6px;font:600 13px/1.3 Georgia,serif;color:var(--gold2)}
+  #shotHelp{margin-top:12px;font-size:12px;color:var(--muted)} #shotHelp .ring{margin-right:3px}
+  #shotHelp p{margin:0 0 5px}
+  #shotFoot{padding:10px 14px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px}
+  #shotFoot #shotOpen{flex:1 0 100%}
+  @media (max-width:760px){#shot[open]{flex-direction:column} #shotSide{width:auto;height:48%;border-left:0;border-top:1px solid var(--line)}}
   #ioErr{color:var(--bad);font-size:13px;margin:6px 0 0;min-height:18px}
   dialog .btns{margin-top:6px}
   dialog .btns .end{margin-left:auto}
@@ -330,10 +351,44 @@
     <button id="ioDownload" class="primary">Download .json file</button>
     <button id="ioCopy">Copy text</button>
     <button id="ioFileBtn">Choose file…</button>
+    <button id="ioShot" title="Read a tree from a picture of it">From screenshot…</button>
     <button id="ioOpen" class="primary">Open pasted layout</button>
     <button id="ioClose" class="end">Close</button>
   </div>
-  <input id="ioFile" type="file" accept=".json,.txt,application/json" hidden>
+  <input id="ioFile" type="file" accept=".json,.txt,application/json,image/*" hidden>
+</dialog>
+<dialog id="shot" aria-label="Read a tree from a screenshot">
+  <div id="shotView">
+    <canvas id="shotCv"></canvas>
+    <div id="shotTip" hidden></div>
+    <div id="shotZoomBtns"><button id="shotIn" type="button" title="Zoom in">+</button><button id="shotOut" type="button" title="Zoom out">&minus;</button><button id="shotFitBtn" type="button">Fit</button></div>
+  </div>
+  <div id="shotSide">
+    <div id="shotBody">
+      <h3>Tree from screenshot</h3>
+      <div id="shotBusy"><i></i></div>
+      <div id="shotStatus" role="status"></div>
+      <div id="shotMatch" hidden>&#10003; Matches the number you entered</div>
+      <div id="shotWarn" role="alert"></div>
+      <label class="line">Points shown in the picture (optional) <input id="shotPoints" type="number" min="1" max="500" step="1"></label>
+      <label class="line">Show rings <input id="shotMarks" type="checkbox" checked></label>
+      <div id="shotHelp" hidden>
+        <p><b>Check the rings.</b> Click a node to add or remove it. Drag to move, scroll to zoom.</p>
+        <p><span class="ring" style="border-color:#3dff7a"></span>read as taken</p>
+        <p><span class="ring" style="border-color:#ffb02e"></span>please check (dashed: not included)</p>
+        <p><span class="ring" style="border-color:#ff5d5d"></span>not connected, left out</p>
+      </div>
+      <div id="shotChoiceSec" hidden><h4>Effect choices to check</h4><p class="hint">A screenshot can’t show which effect was picked, so these start on the first one.</p><div id="shotChoices"></div></div>
+    </div>
+    <div id="shotFoot">
+      <button id="shotOpen" type="button" class="primary">Open this tree</button>
+      <button id="shotAgain" type="button" title="Throw away your corrections and read the picture again" hidden>Undo my changes</button>
+      <button id="shotHand" type="button">Line up by hand</button>
+      <button id="shotOther" type="button">Other picture…</button>
+      <button id="shotCancel" type="button">Cancel</button>
+    </div>
+  </div>
+  <input id="shotFile" type="file" accept="image/*" hidden>
 </dialog>
 <div id="tip"></div>
 <div id="choose"></div>
@@ -893,7 +948,8 @@ function readImport(text) {                   // a layout, a link or a backup; t
   if (!t.startsWith('{')) {
     const frag = t.slice(t.indexOf('#') + 1);
     if (/^a=\d/.test(frag)) return Object.assign({name: 'Shared link'}, parseHash(frag));
-    throw 'That isn’t a layout. Paste the exported JSON, or a link made with “Copy link”.';
+    const planner = plannerLink(t); if (planner) return planner;
+    throw 'That isn’t a layout. Paste the exported JSON, a “Copy link” address or a PoE Atlas Planner link.';
   }
   let j; try { j = JSON.parse(t); } catch (e) { throw 'The JSON is incomplete or damaged. Check that all of it was copied.'; }
   if (j.format === BACKUP && Array.isArray(j.layouts)) {
@@ -951,10 +1007,10 @@ function openIO(mode) {
   const exp = mode === 'export', box = $('ioText');
   $('ioTitle').textContent = exp ? `Export “${layoutName()}”` : 'Import a layout';
   $('ioHelp').textContent = exp ? 'Download it as a file, or copy the text and send it to someone.'
-    : 'Choose a .json file, or paste the layout text (a “Copy link” address works too). A layout opens as a preview and isn’t saved until you press Save. “Back up all” files can be restored here.';
+    : 'Choose a .json file, or paste the layout text, a “Copy link” address or a PoE Atlas Planner link. To read a picture of a tree, use From screenshot (or just paste or drop it on the page). Nothing is saved until you press Save. “Back up all” files can be restored here.';
   box.readOnly = exp; box.value = exp ? exportText() : ''; box.placeholder = exp ? '' : 'Paste here…';
   $('ioErr').textContent = '';
-  $('ioDownload').hidden = $('ioCopy').hidden = !exp; $('ioFileBtn').hidden = $('ioOpen').hidden = exp;
+  $('ioDownload').hidden = $('ioCopy').hidden = !exp; $('ioFileBtn').hidden = $('ioOpen').hidden = $('ioShot').hidden = exp;
   dlg.showModal(); box.focus(); if (exp) { box.setSelectionRange(0, 0); box.scrollTop = 0; }
 }
 function doImport(text) {
@@ -1440,7 +1496,7 @@ function runSearch() {
 sEl.addEventListener('input', runSearch);
 rEl.addEventListener('click', e => { const d = e.target.closest('[data-i]'); if (d) focusNode(+d.dataset.i); });
 addEventListener('keydown', e => {
-  if (dlg.open) return;
+  if (dlg.open || shotDlg.open) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
   if (e.key === 'Escape' && optOpen && !hl && !typing) { openOpt(false); return; }
   if (e.key === 'Escape' && impOpen && !hl && !typing) { openImp(false); return; }
@@ -1482,6 +1538,7 @@ $('ioOpen').onclick = () => doImport($('ioText').value);
 $('ioFileBtn').onclick = () => $('ioFile').click();
 $('ioFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (isPicture(f)) { openShot(f); return; }
   if (f.size > 2e7) { $('ioErr').textContent = 'That file is too big to be a layout.'; return; }
   doImport(await f.text());
 });
@@ -2331,6 +2388,677 @@ if (!(want && canon(location.hash.slice(1)) === canon(want.tree))) openHash(loca
 recomputeReach(); buildChips(); updateUI(); renderLoadouts(); optSync(); impSync();
 resize(); persist();
 restoreFolder();
+
+/* ---------- screenshot reading: line the picture up with the tree, then find the lit links ---------- */
+// Pure functions (no page access), so they can be tested on their own. img = {data: RGBA bytes, w, h}.
+// A line-up t = {s, x, y}: picture position = tree position * s + (x, y).
+function makeShotReader(N, L, adj, START) {
+  const RAD = {n: 75, N: 110, K: 150, W: 150, S: 150};          // node radius in tree units
+  const nodes = N.map((n, i) => i).filter(i => N[i].t !== 'M');
+  const links = L.filter(l => N[l[0]].t !== 'M' && N[l[1]].t !== 'M' && !(N[l[0]].t === 'W' && N[l[1]].t === 'W'));
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const i of nodes) { const n = N[i]; x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
+  const CX = (x0 + x1) / 2, CY = (y0 + y1) / 2, SPAN = y1 - y0;
+  // points along each link, in tree units, with the direction across the line
+  function along(l, k) {
+    const a = N[l[0]], b = N[l[1]], out = [];
+    let a1 = 0, d = 0;
+    if (l.length > 2) { a1 = Math.atan2(a.y - l[3], a.x - l[2]); d = Math.atan2(b.y - l[3], b.x - l[2]) - a1;
+      while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; }
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    for (let j = 0; j < k; j++) {
+      const t = j / (k - 1);
+      if (l.length > 2) { const g = a1 + d * t; out.push([l[2] + Math.cos(g) * l[4], l[3] + Math.sin(g) * l[4], Math.cos(g), Math.sin(g)]); }
+      else out.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, -(b.y - a.y) / len, (b.x - a.x) / len]);
+    }
+    return out;
+  }
+  const GOOD = 12;                                              // line-up score that needs no second search
+  const marks = [];                                             // [x, y, weight, size]: what a picture of the tree should show
+  for (const i of nodes) marks.push([N[i].x, N[i].y, 1, RAD[N[i].t]]);
+  for (const l of links) { const len = Math.hypot(N[l[0]].x - N[l[1]].x, N[l[0]].y - N[l[1]].y), k = Math.max(3, Math.round(len / 110));
+    for (const p of along(l, k).slice(1, -1)) marks.push([p[0], p[1], .35, 40]); }
+
+  /* ----- picture helpers ----- */
+  function luminance(img) { const {data, w, h} = img, out = new Float32Array(w * h); for (let i = 0, j = 0; i < out.length; i++, j += 4) out[i] = .3 * data[j] + .59 * data[j + 1] + .11 * data[j + 2]; return out; }
+  function shrinkTo(src, w, h, W, H) {                          // area average
+    const out = new Float32Array(W * H), num = new Float32Array(W * H);
+    for (let y = 0; y < h; y++) { const Y = Math.min(H - 1, (y * H / h) | 0); for (let x = 0; x < w; x++) { const k = Y * W + Math.min(W - 1, (x * W / w) | 0); out[k] += src[y * w + x]; num[k]++; } }
+    for (let i = 0; i < out.length; i++) out[i] /= num[i] || 1;
+    return out;
+  }
+  function boxBlur(src, w, h, r) {
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) { let s = 0, n = 0; for (let x = 0; x < r && x < w; x++) { s += src[y * w + x]; n++; }
+      for (let x = 0; x < w; x++) { if (x + r < w) { s += src[y * w + x + r]; n++; } if (x - r - 1 >= 0) { s -= src[y * w + x - r - 1]; n--; } tmp[y * w + x] = s / n; } }
+    for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let y = 0; y < r && y < h; y++) { s += tmp[y * w + x]; n++; }
+      for (let y = 0; y < h; y++) { if (y + r < h) { s += tmp[(y + r) * w + x]; n++; } if (y - r - 1 >= 0) { s -= tmp[(y - r - 1) * w + x]; n--; } out[y * w + x] = s / n; } }
+    return out;
+  }
+  function detail(lum, w, h, r) {                               // how much each pixel stands out from its surroundings
+    const blur = boxBlur(lum, w, h, r), out = new Float32Array(w * h); let sum = 0;
+    for (let i = 0; i < out.length; i++) { out[i] = Math.abs(lum[i] - blur[i]); sum += out[i]; }
+    const cap = Math.max(4, 3.5 * sum / out.length);            // so bright text and menus can't dominate
+    for (let i = 0; i < out.length; i++) out[i] = Math.min(out[i], cap) / cap;
+    return out;
+  }
+
+  /* ----- Fourier transform, used to try every position at once ----- */
+  function fft1(re, im, inv) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = (inv ? 2 : -2) * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), half = len >> 1;
+      for (let i = 0; i < n; i += len) { let cr = 1, ci = 0;
+        for (let k = i; k < i + half; k++) { const m = k + half, vr = re[m] * cr - im[m] * ci, vi = re[m] * ci + im[m] * cr;
+          re[m] = re[k] - vr; im[m] = im[k] - vi; re[k] += vr; im[k] += vi; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } }
+    }
+  }
+  function fft2(re, im, W, H, inv) {
+    const rr = new Float64Array(W), ri = new Float64Array(W), cr = new Float64Array(H), ci = new Float64Array(H);
+    for (let y = 0; y < H; y++) { const o = y * W; let any = false; for (let x = 0; x < W; x++) { rr[x] = re[o + x]; ri[x] = im[o + x]; if (rr[x] || ri[x]) any = true; }
+      if (!any) continue; fft1(rr, ri, inv); for (let x = 0; x < W; x++) { re[o + x] = rr[x]; im[o + x] = ri[x]; } }
+    for (let x = 0; x < W; x++) { for (let y = 0; y < H; y++) { cr[y] = re[y * W + x]; ci[y] = im[y * W + x]; }
+      fft1(cr, ci, inv); for (let y = 0; y < H; y++) { re[y * W + x] = cr[y]; im[y * W + x] = ci[y]; } }
+  }
+  const pow2 = n => { let p = 1; while (p < n) p <<= 1; return p; };
+
+  /* ----- automatic line-up: a rough search over sizes and positions, then fine tuning.
+     step() does one slice of work and returns the fraction done; result() once it reaches 1 ----- */
+  function aligner(img) {
+    const {w, h} = img, full = luminance(img);
+    const found = [], refined = []; let fine = null, pass = null, k = 0, passNo = 0, done = false;
+    // a pass shrinks the picture, then tries a range of tree sizes against it (sizes are relative to its short side)
+    function makePass(short, long, from, to, grow) {
+      const f = Math.min(1, short / Math.min(w, h), long / Math.max(w, h));
+      const W = Math.max(16, Math.round(w * f)), H = Math.max(16, Math.round(h * f));
+      const feat = detail(shrinkTo(full, w, h, W, H), W, H, 4);
+      let mean = 0; for (const v of feat) mean += v; mean /= feat.length;
+      const base = Math.min(W, H) / SPAN, scales = [];
+      for (let r = from; r <= to; r *= grow) scales.push(r * base);
+      const big = SPAN * scales[scales.length - 1], mx = Math.max(.2 * W, (big - W) / 2), my = Math.max(.2 * H, (big - H) / 2);
+      const FW = pow2(W + Math.min(big / 2, mx) + 8), FH = pow2(H + Math.min(big / 2, my) + 8);
+      const IR = new Float64Array(FW * FH), II = new Float64Array(FW * FH);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) IR[y * FW + x] = feat[y * W + x] - mean;
+      fft2(IR, II, FW, FH, false);
+      return {f, W, H, scales, FW, FH, IR, II, mx, my, list: []};
+    }
+    function template(p, s) {
+      const {FW, FH} = p, re = new Float64Array(FW * FH), hx = FW / 2, hy = FH / 2;
+      const put = (px, py, sig, amp) => { if (Math.abs(px) >= hx || Math.abs(py) >= hy) return; const R = Math.ceil(sig * 2.5);
+        for (let y = Math.floor(py - R); y <= py + R; y++) for (let x = Math.floor(px - R); x <= px + R; x++) {
+          const d = (x - px) * (x - px) + (y - py) * (y - py);
+          re[(y & (FH - 1)) * FW + (x & (FW - 1))] += amp * Math.exp(-d / (2 * sig * sig)) / (sig * sig); } };
+      for (const [tx, ty, wt, size] of marks) { const px = (tx - CX) * s, py = (ty - CY) * s, sig = Math.max(.8, size * s * .8);
+        put(px, py, sig, wt); put(px, py, sig * 2.4, -wt); }
+      let e = 0; for (const v of re) e += v * v;
+      return {re, norm: Math.sqrt(e) || 1};
+    }
+    function coarse(p, sa, sb) {                 // two sizes share one pair of transforms
+      const {FW, FH, W, H, f, IR, II} = p;
+      const A = template(p, sa), B = sb ? template(p, sb) : null, re = A.re, im = B ? B.re : new Float64Array(FW * FH);
+      fft2(re, im, FW, FH, false);
+      const pr = new Float64Array(FW * FH), pi = new Float64Array(FW * FH);
+      for (let y = 0; y < FH; y++) { const o = y * FW, m = ((FH - y) % FH) * FW;
+        for (let x = 0; x < FW; x++) { const i = o + x, j = m + ((FW - x) % FW), a = IR[i], b = II[i], c = re[j], d = im[j]; pr[i] = a * c - b * d; pi[i] = a * d + b * c; } }
+      fft2(pr, pi, FW, FH, true);
+      for (const [s, t, map] of [[sa, A, pr], [sb, B, pi]]) {
+        if (!t) continue;
+        let bv = -1e18, bx = 0, by = 0;
+        for (let y = -Math.floor(p.my); y < H + p.my; y++) { const o = (y & (FH - 1)) * FW;
+          for (let x = -Math.floor(p.mx); x < W + p.mx; x++) { const v = map[o + (x & (FW - 1))]; if (v > bv) { bv = v; bx = x; by = y; } } }
+        p.list.push({v: bv / t.norm / (FW * FH), s: s / f, cx: (bx + .5) / f - .5, cy: (by + .5) / f - .5});
+      }
+    }
+    const best = () => refined.reduce((a, b) => !a || b.score > a.score ? b : a, null);
+    return {
+      step() {
+        if (done) return 1;
+        if (!pass) pass = passNo ? makePass(150, 360, 1.5, 3.6, 1.025) : makePass(300, 820, .42, 1.62, 1.022);
+        if (k < pass.scales.length) { coarse(pass, pass.scales[k], pass.scales[k + 1]); k = Math.min(pass.scales.length, k + 2); }
+        else {
+          if (!fine) { pass.list.sort((a, b) => b.v - a.v); fine = {list: pass.list.slice(0, passNo ? 8 : 5), at: 0,
+            map: detail(full, w, h, Math.max(2, Math.round(Math.min(w, h) / 300)))}; }
+          const c = fine.list[fine.at++];
+          if (c) refined.push(refine(fine.map, full, w, h, c));
+          if (fine.at >= fine.list.length) {
+            // a whole tree that sits clearly on thin lines needs no second pass
+            if (passNo === 0 && !(best() && best().score >= GOOD)) { passNo = 1; pass = null; fine = null; k = 0; }
+            else done = true;
+          }
+        }
+        const part = !pass ? 0 : (k + (fine ? fine.at : 0)) / (pass.scales.length + (passNo ? 8 : 5));
+        return done ? 1 : Math.min(.99, passNo ? .55 + .45 * part : .55 * part);
+      },
+      result() { return toT(best()); },
+    };
+  }
+  const toT = c => ({s: c.s, x: c.cx - CX * c.s, y: c.cy - CY * c.s, score: c.score});
+  const fromT = t => ({s: t.s, cx: t.x + CX * t.s, cy: t.y + CY * t.s});
+  // how well the tree's nodes and links sit on detail in the picture
+  function fit(map, w, h, s, cx, cy) {
+    let sum = 0, tot = 0;
+    for (const [mx, my, wt] of marks) {
+      const x = cx + (mx - CX) * s, y = cy + (my - CY) * s; tot += wt;
+      if (x < 0 || y < 0 || x >= w - 1 || y >= h - 1) continue;
+      const ix = x | 0, iy = y | 0, dx = x - ix, dy = y - iy, o = iy * w + ix;
+      sum += wt * ((map[o] * (1 - dx) + map[o + 1] * dx) * (1 - dy) + (map[o + w] * (1 - dx) + map[o + w + 1] * dx) * dy);
+    }
+    return sum / tot;
+  }
+  // how precisely the tree's connecting lines sit on thin bright lines in the picture
+  const ridges = [];
+  for (const l of links) { const len = Math.hypot(N[l[0]].x - N[l[1]].x, N[l[0]].y - N[l[1]].y), k = Math.max(6, Math.min(24, Math.round(len / 60)));
+    const A = N[l[0]], B = N[l[1]];
+    for (const p of along(l, k)) if (Math.hypot(p[0] - A.x, p[1] - A.y) > RAD[A.t] * 1.2 && Math.hypot(p[0] - B.x, p[1] - B.y) > RAD[B.t] * 1.2) ridges.push(p); }
+  function sharp(lum, w, h, s, cx, cy) {
+    const off = Math.max(1.6, s * 50);
+    const at = (x, y) => { const ix = x | 0, iy = y | 0, dx = x - ix, dy = y - iy, o = iy * w + ix;
+      return (lum[o] * (1 - dx) + lum[o + 1] * dx) * (1 - dy) + (lum[o + w] * (1 - dx) + lum[o + w + 1] * dx) * dy; };
+    let sum = 0, n = 0;
+    for (const [mx, my, nx, ny] of ridges) {
+      const x = cx + (mx - CX) * s, y = cy + (my - CY) * s;
+      if (x < off + 1 || y < off + 1 || x >= w - off - 2 || y >= h - off - 2) continue;
+      sum += Math.max(-24, Math.min(24, at(x, y) - (at(x + nx * off, y + ny * off) + at(x - nx * off, y - ny * off)) / 2)); n++;
+    }
+    return sum / Math.max(n, ridges.length * .12) * Math.pow(Math.min(1, n / ridges.length), .15);
+  }
+  function climb(f, c, d, ds, stop) {
+    let {s, cx, cy} = c, v = f(s, cx, cy);
+    while (d > stop) {
+      let moved = false;
+      for (const [a, b, e] of [[ds, 0, 0], [-ds, 0, 0], [0, d, 0], [0, -d, 0], [0, 0, d], [0, 0, -d]]) {
+        const q = f(s + a, cx + b, cy + e);
+        if (q > v + 1e-7) { v = q; s += a; cx += b; cy += e; moved = true; }
+      }
+      if (!moved) { d /= 2; ds /= 2; }
+    }
+    return {s, cx, cy, score: v};
+  }
+  function refine(map, lum, w, h, c) {
+    const unit = Math.min(w, h) / 1080;
+    const a = climb((s, x, y) => fit(map, w, h, s, x, y), c, Math.max(2, 4 * unit), c.s * .008, .25);
+    // then pin it to the lines: try small offsets first so the climb starts on the right one
+    let b = a, bv = sharp(lum, w, h, a.s, a.cx, a.cy);
+    const step = Math.max(.8, 1.2 * unit);
+    for (let ks = -3; ks <= 3; ks++) for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+      const q = {s: a.s * (1 + ks * .0025), cx: a.cx + i * step, cy: a.cy + j * step}, v = sharp(lum, w, h, q.s, q.cx, q.cy);
+      if (v > bv) { bv = v; b = q; } }
+    const r = climb((s, x, y) => sharp(lum, w, h, s, x, y), b, step / 2, c.s * .0012, .08);
+    return r;
+  }
+  function tune(img, t) {                      // fine tuning from a line-up the player set by hand
+    const lum = luminance(img), map = detail(lum, img.w, img.h, Math.max(2, Math.round(Math.min(img.w, img.h) / 300)));
+    return toT(refine(map, lum, img.w, img.h, fromT(t)));
+  }
+
+  /* ----- reading: which links are lit ----- */
+  function measure(img, t) {
+    const {data, w, h} = img, out = [];
+    const px = (x, y, c) => { const ix = x | 0, iy = y | 0, dx = x - ix, dy = y - iy, o = (iy * w + ix) * 4 + c;
+      return (data[o] * (1 - dx) + data[o + 4] * dx) * (1 - dy) + (data[o + w * 4] * (1 - dx) + data[o + w * 4 + 4] * dx) * dy; };
+    const inside = (x, y) => x >= 0 && y >= 0 && x < w - 1 && y < h - 1;
+    const unit = t.s / .0608, half = Math.max(.9, 1.5 * unit), far = Math.max(3.2, 5 * unit);
+    const med = a => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+    for (const l of links) {
+      const A = N[l[0]], B = N[l[1]];
+      let pts = along(l, 48);
+      const clear = (p, ra, rb) => Math.hypot(p[0] - A.x, p[1] - A.y) * t.s > ra && Math.hypot(p[0] - B.x, p[1] - B.y) * t.s > rb;
+      let use = pts.filter(p => clear(p, RAD[A.t] * t.s + unit, RAD[B.t] * t.s + unit)); if (use.length < 4) use = pts.filter(p => clear(p, 2 * unit, 2 * unit)); if (use.length < 2) use = pts.slice(18, 30);
+      const col = [[], [], []], back = [[], [], []]; let seen = 0;
+      for (const [mx, my, nx, ny] of use) {
+        const x = mx * t.s + t.x, y = my * t.s + t.y;
+        if (!inside(x - nx * far * 1.2, y - ny * far * 1.2) || !inside(x + nx * far * 1.2, y + ny * far * 1.2) || !inside(x, y)) continue;
+        for (let c = 0; c < 3; c++) back[c].push(med([-1.2, -.9, .9, 1.2].map(k => px(x + nx * far * k, y + ny * far * k, c))));
+        let bl = -1, bc = null;                       // the brightest point across the line is the line itself
+        for (const k of [-1, -.5, 0, .5, 1]) { const q = [0, 1, 2].map(c => px(x + nx * half * k, y + ny * half * k, c));
+          const v = q[0] + q[1] + q[2]; if (v > bl) { bl = v; bc = q; } }
+        for (let c = 0; c < 3; c++) col[c].push(bc[c]); seen++;
+      }
+      if (seen >= Math.max(2, use.length / 2)) out.push({a: l[0], b: l[1], c: col.map((v, c) => med(v) - med(back[c]))});
+    }
+    return out;
+  }
+  // groups of nodes joined by lit links (a gateway pair joins when a lit link reaches both)
+  function groups(lit) {
+    const g = new Map(), join = (a, b) => { if (!g.has(a)) g.set(a, []); g.get(a).push(b); };
+    for (const e of lit) { join(e.a, e.b); join(e.b, e.a); }
+    for (const i of [...g.keys()]) if (N[i].t === 'W') for (const j of adj[i]) if (N[j].t === 'W' && g.has(j)) join(i, j);
+    const done = new Set(), out = [];
+    for (const i of g.keys()) { if (done.has(i)) continue; const part = new Set([i]), q = [i]; done.add(i);
+      while (q.length) for (const j of g.get(q.pop())) if (!done.has(j)) { done.add(j); part.add(j); q.push(j); }
+      out.push(part); }
+    return out.sort((a, b) => b.size - a.size);
+  }
+  // best split of a list of numbers into two groups (Otsu's method)
+  function otsu(vals) {
+    let lo = 1e18, hi = -1e18; for (const v of vals) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    const BIN = 128, hist = new Float64Array(BIN), step = (hi - lo) / BIN || 1;
+    for (const v of vals) hist[Math.min(BIN - 1, ((v - lo) / step) | 0)]++;
+    let wsum = 0; for (let i = 0; i < BIN; i++) wsum += i * hist[i];
+    let n0 = 0, s0 = 0, bv = -1, from = 0, to = 0;
+    for (let i = 0; i < BIN - 1; i++) { n0 += hist[i]; s0 += i * hist[i]; const n1 = vals.length - n0; if (!n0 || !n1) continue;
+      const v = n0 * n1 * Math.pow(s0 / n0 - (wsum - s0) / n1, 2); if (v > bv * 1.000001) { bv = v; from = to = i; } else if (v >= bv * .999999) to = i; }
+    return lo + step * ((from + to) / 2 + 1);
+  }
+  function solve(M, v) {                        // solve M·x = v
+    const n = v.length, A = M.map((r, i) => [...r, v[i]]);
+    for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      [A[c], A[p]] = [A[p], A[c]]; for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k <= n; k++) A[r][k] -= f * A[c][k]; } }
+    return A.map((r, i) => r[n] / r[i]);
+  }
+  // the weighting of a list of measurements that best tells two groups apart
+  function separate(a, b) {
+    const n = a[0].length, zero = () => new Array(n).fill(0);
+    const mean = g => g.reduce((m, x) => { for (let i = 0; i < n; i++) m[i] += x[i] / g.length; return m; }, zero());
+    const ma = mean(a), mb = mean(b), S = Array.from({length: n}, zero), tot = a.length + b.length;
+    for (const [g, m] of [[a, ma], [b, mb]]) for (const x of g) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) S[i][j] += (x[i] - m[i]) * (x[j] - m[j]) / tot;
+    for (let i = 0; i < n; i++) S[i][i] += 30;
+    const w = solve(S, mb.map((v, i) => v - ma[i])), dot = x => w.reduce((s, v, i) => s + v * x[i], 0);
+    const lo = dot(ma), hi = dot(mb), half = (hi - lo) / 2 || 1;
+    return x => (dot(x) - lo - half) / half;      // about -1 for the first group, +1 for the second
+  }
+  /* Give every link a single "how lit" score. The two colours aren't assumed: start by treating links that differ from
+     the usual (unlit) colour and are brighter as lit, then learn the direction that best separates the two groups */
+  function score(m) {
+    const mid = [0, 1, 2].map(c => { const a = m.map(e => e.c[c]).sort((p, q) => p - q); return a[a.length >> 1]; });
+    for (const e of m) { const d = e.c.map((v, c) => v - mid[c]); e.d = d[0] + d[1] + d[2] > 0 ? Math.hypot(...d) : 0; }
+    let cut = Math.max(otsu(m.map(e => e.d)), 24);
+    for (let round = 0; round < 6; round++) {
+      const g = [m.filter(e => e.d <= cut), m.filter(e => e.d > cut)];
+      if (g[0].length < 8 || g[1].length < 3) break;
+      const mu = g.map(a => [0, 1, 2].map(c => a.reduce((s, e) => s + e.c[c], 0) / a.length));
+      const S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      g.forEach((a, k) => a.forEach(e => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) S[i][j] += (e.c[i] - mu[k][i]) * (e.c[j] - mu[k][j]) / m.length; }));
+      for (let i = 0; i < 3; i++) S[i][i] += 60;
+      const dir = solve(S, [0, 1, 2].map(c => mu[1][c] - mu[0][c])), len = Math.hypot(...dir) || 1;
+      const base = dir.reduce((s, v, c) => s + v / len * mu[0][c], 0);
+      for (const e of m) e.d = dir.reduce((s, v, c) => s + v / len * e.c[c], 0) - base;
+      cut = otsu(m.map(e => e.d));
+    }
+    return cut;
+  }
+  /* ----- reading: what each node looks like (colours of its middle and its rim) ----- */
+  function looks(img, t) {
+    const {data, w, h} = img, out = new Map();
+    for (const i of nodes) {
+      if (i === START) continue;
+      const cx = N[i].x * t.s + t.x, cy = N[i].y * t.s + t.y, R = RAD[N[i].t] * t.s;
+      if (cx < R || cy < R || cx >= w - R || cy >= h - R) continue;
+      const f = [];
+      for (const [lo, hi] of [[0, .45], [.5, .8], [.8, 1.15]]) {
+        const col = [[], [], []];
+        for (let k = 0; k < 4; k++) { const r = R * (lo + (hi - lo) * k / 3);
+          for (let a = 0; a < 16; a++) { const x = Math.min(w - 1, Math.max(0, Math.round(cx + Math.cos(a * Math.PI / 8) * r))), y = Math.min(h - 1, Math.max(0, Math.round(cy + Math.sin(a * Math.PI / 8) * r))), o = (y * w + x) * 4;
+            col[0].push(data[o]); col[1].push(data[o + 1]); col[2].push(data[o + 2]); } }
+        for (const c of col) { c.sort((p, q) => p - q); f.push((c[31] + c[32]) / 2); }
+      }
+      out.set(i, f);
+    }
+    return out;
+  }
+  const grown = ok => { const set = new Set([START]), q = [START];       // the nodes joined to the start that pass the test
+    while (q.length) for (const j of adj[q.pop()]) if (!set.has(j) && N[j].t !== 'M' && ok(j)) { set.add(j); q.push(j); }
+    return set; };
+  /* Starting from what the lines say, learn what a taken node looks like in this particular picture, kind by kind
+     (plain, notable, other), and repeat. Returns a score per node: above 0 looks taken */
+  function learn(seen, seed) {
+    const z = new Map(), kind = i => N[i].t === 'n' || N[i].t === 'N' ? N[i].t : 'o';
+    let labels = seed, learned = 0;
+    for (let round = 0; round < 4; round++) {
+      learned = 0;
+      for (const k of ['n', 'N', 'o']) {
+        const ids = [...seen.keys()].filter(i => kind(i) === k);
+        const yes = ids.filter(i => labels.has(i)), no = ids.filter(i => !labels.has(i));
+        if (yes.length >= 5 && no.length >= 8) { const f = separate(no.map(i => seen.get(i)), yes.map(i => seen.get(i))); for (const i of ids) z.set(i, f(seen.get(i))); learned += ids.length; }
+        else for (const i of ids) z.set(i, seed.has(i) ? .6 : -.6);
+      }
+      const next = grown(i => (z.get(i) || -1) > 0);
+      if (next.size < 6) break;
+      labels = next;
+    }
+    return {z, learned};
+  }
+  /* A patch of taken-looking nodes that doesn't reach the start usually means something in the picture (a menu, chat,
+     the mini map) is covering part of the path. Join it up by the shortest such gap and remember what was guessed */
+  function bridge(set, on, guessed) {
+    for (let again = true; again;) {
+      again = false;
+      const done = new Set(), patches = [];
+      for (const i of on) { if (done.has(i) || set.has(i)) continue; const p = [i]; done.add(i);
+        for (let k = 0; k < p.length; k++) for (const j of adj[p[k]]) if (on.has(j) && !done.has(j) && !set.has(j)) { done.add(j); p.push(j); }
+        if (p.length >= 5) patches.push(p); }
+      patches.sort((a, b) => b.length - a.length);
+      for (const p of patches) {
+        const from = new Map(p.map(i => [i, null])); let ring = p.slice(), hit = null;
+        for (let hops = 0; hops < 6 && hit === null && ring.length; hops++) {
+          const next = [];
+          for (const i of ring) { for (const j of adj[i]) { if (from.has(j) || N[j].t === 'M') continue; from.set(j, i); if (set.has(j)) { hit = j; break; } next.push(j); } if (hit !== null) break; }
+          ring = next;
+        }
+        if (hit === null) continue;
+        for (let i = from.get(hit); i !== null; i = from.get(i)) { set.add(i); if (!on.has(i)) guessed.add(i); }
+        for (const i of p) set.add(i);
+        again = true; break;
+      }
+    }
+    return set;
+  }
+  /* points: the number shown in the picture, if the player typed it; used to choose how strict to be */
+  function read(img, t, points) {
+    const m = measure(img, t);
+    if (m.length < 20) return {set: new Set([START]), maybe: new Set(), unsure: new Set(), found: 0, seen: 0, gap: 0, fromStart: false, z: new Map()};
+    const whole = m.length >= links.length * .95;
+    const cut = score(m), ds = m.map(e => e.d).sort((a, b) => a - b);
+    const by = new Map(); for (const e of m) for (const [i, j] of [[e.a, e.b], [e.b, e.a]]) { if (!by.has(i)) by.set(i, []); by.get(i).push([j, e]); }
+    function at(T) {
+      const lit = m.filter(e => e.d > T), parts = groups(lit), home = parts.find(p => p.has(START));
+      const main = new Set(home || parts[0] || []);
+      // join up lit patches that are only separated by a link or two that came out a bit faint
+      if (main.size) for (const p of parts) {
+        if (main.has(p.values().next().value)) continue;
+        const from = new Map(), q = []; for (const i of p) { from.set(i, [null, 0]); q.push(i); }
+        let hit = null;
+        while (q.length && hit === null) { const i = q.shift(), hops = from.get(i)[1]; if (hops >= 3) continue;
+          const next = (by.get(i) || []).filter(([, e]) => e.d > T * .5).map(([j]) => j);
+          if (N[i].t === 'W') for (const j of adj[i]) if (N[j].t === 'W') next.push(j);
+          for (const j of next) { if (from.has(j)) continue; from.set(j, [i, hops + 1]); if (main.has(j)) { hit = j; break; } q.push(j); } }
+        if (hit !== null) { for (let i = hit; i !== null; i = from.get(i)[0]) main.add(i); for (const i of p) main.add(i); }
+      }
+      // how believable this level is: a real tree is one connected piece, and every line between two taken nodes is lit
+      let inMain = 0, stray = 0, dark = 0;
+      // (a faintly different second tier of lines, as some planners draw next to taken nodes, counts against)
+      for (const e of lit) { if (main.has(e.a) && main.has(e.b)) inMain += Math.max(-1, Math.min(1, (e.d / cut - .5) * 3)); else stray++; }
+      for (const e of m) if (e.d <= T * .5 && main.has(e.a) && main.has(e.b)) dark++;
+      return {T, parts, home, main, count: main.size - (home ? 1 : 0), quality: inMain - stray - 3 * dark};
+    }
+    const top = ds[(ds.length * .985) | 0], tries = [];
+    for (let T = cut * .3; T <= Math.max(cut * 1.5, top * .8); T += Math.max(.5, cut / 40)) tries.push(at(T));
+    tries.push(at(cut));
+    // a typed point count is only a target when the whole tree is in the picture (or too many nodes were found)
+    const off = q => points > 0 && (whole || q.count > points) ? Math.abs(q.count - points) : 0;
+    tries.sort((a, b) => off(a) - off(b) || b.quality - a.quality || Math.abs(a.T - cut) - Math.abs(b.T - cut));
+    const r = tries[0];
+    // second look: judge the nodes themselves, taught by what the lines showed
+    const seen = looks(img, t), {z, learned} = learn(seen, r.main);
+    // some planners also brighten the nodes you could take next, so they look taken; only the dim line gives them away
+    const edge = new Set(); for (const i of r.main) for (const j of adj[i]) if (!r.main.has(j) && z.has(j)) edge.add(j);
+    const lookalike = edge.size >= 6 && [...edge].filter(j => z.get(j) > 0).length > edge.size * .4;
+    let set, level = 0, guessed = new Set();
+    if (!lookalike && learned > seen.size / 2 && r.main.size >= 6) {
+      const build = L => { const on = new Set(); for (const [i, v] of z) if (v > L) on.add(i); const g = new Set(); return [bridge(grown(i => on.has(i)), on, g), g]; };
+      [set, guessed] = build(0);
+      if (points > 0 && set.size - 1 !== points && (whole || set.size - 1 > points)) {         // move the bar until the number matches
+        let bestL = 0, bestOff = Math.abs(set.size - 1 - points);
+        for (let k = 1; k <= 40 && bestOff; k++) for (const L of [k * .02, -k * .02]) { const [q, g] = build(L), off = Math.abs(q.size - 1 - points);
+          if (off < bestOff) { set = q; guessed = g; bestOff = off; bestL = L; } }
+        level = bestL;
+        if (bestOff > 2) { [set, guessed] = build(0); level = 0; }   // can't get there (nodes hidden): don't invent any
+      }
+    } else {                                  // trust the lines
+      set = new Set(r.main); set.add(START);
+      for (const [i, v] of z) z.set(i, set.has(i) ? Math.max(.6, v) : Math.min(-.6, v));
+      for (const i of set) if (!z.has(i)) z.set(i, .6);
+    }
+    // worth a second look by the player: close calls, and lit-looking nodes that don't connect (something may be hiding the path)
+    const unsure = new Set(guessed), maybe = new Set();
+    for (const [i, v] of z) { if (Math.abs(v - level) < .3 && (set.has(i) || [...adj[i]].some(j => set.has(j)))) unsure.add(i); if (v > level + .45 && !set.has(i)) maybe.add(i); }
+    // how clearly taken and untaken nodes differ (0 = no difference found)
+    const vals = [...z].map(([i, v]) => [set.has(i), v]), avg = a => a.reduce((s, v) => s + v, 0) / (a.length || 1);
+    const a1 = vals.filter(v => v[0]).map(v => v[1]), a0 = vals.filter(v => !v[0]).map(v => v[1]);
+    const sd = Math.sqrt(avg(a0.map(v => (v - avg(a0)) ** 2))) || 1, gap = a1.length > 2 && a0.length > 2 ? (avg(a1) - avg(a0)) / sd : 0;
+    return {set, maybe, unsure, found: set.size - 1, seen: seen.size, gap, fromStart: !!r.home || set.size > 1, whole, z, linkSet: r.main, lookalike};
+  }
+  return {aligner, tune, read, span: SPAN};
+}
+
+/* ---------- PoE Atlas Planner links (poeatlasplanner.com) ---------- */
+// The tree is in the part after "#p=": a version byte, two version texts, the point budget, the taken node ids
+// (as gaps between sorted ids), then [position in that list, effect id] for each node that offers a choice.
+const PAP_FX = {"45404":[55878,5301],"63533":[57043,42022],"19729":[22188,5397],"55213":[64586,59843,35863],"712":[17864,40579,61631,8618,50999],"28029":[40883,36379,9032],"12826":[10181,47548,13897],"48364":[1963,56958,64808,62656],"28477":[49076,17503],"3926":[2215,38495],"56429":[5899,52262,13574,53137,22483,41971],"41332":[39523,46511,6505,50056,31550,45357],"39977":[61534,34298,35722,35281,64739],"42092":[42547,30259,3743,2272],"50917":[53191,56739,13246,22534],"64980":[53700,44382,48744,43149,8451],"61484":[47843,29857,14897,1451,44328],"61698":[9590,60065,50909,11679],"12887":[51599,57448,33096,20818],"61620":[30960,31094,59208,57958,6251],"54685":[52289,36845,64463,46985,56313],"7788":[15072,23532,131,53929],"42725":[24969,34210,41920,14502],"7018":[16876,36075,31688,31858],"44063":[35745,57438,20208],"5138":[27227,7876,904],"23538":[49708,3497],"36870":[3172,8905],"37454":[32542,54543],"16487":[64303,29138,9802],"33916":[14632,11906,9199,43936,46989,65122,30397],"27261":[15113,62580,24486],"53484":[33191,39546]};        // node id -> its effect ids, in the same order as this tool lists the choices
+function readPlanner(code, name) {
+  const damaged = 'That PoE Atlas Planner link is incomplete or damaged. Copy the whole address and try again.';
+  let bytes;
+  try { const b = code.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, ''); bytes = Uint8Array.from(atob(b + '='.repeat((4 - b.length % 4) % 4)), c => c.charCodeAt(0)); }
+  catch (e) { throw damaged; }
+  let p = 0;
+  const byte = () => { if (p >= bytes.length) throw damaged; return bytes[p++]; };
+  const num = () => { let v = 0, mul = 1, c; do { c = byte(); v += (c & 127) * mul; mul *= 128; if (v > 1e12) throw damaged; } while (c & 128); return v; };
+  const text = () => { let out = ''; for (let n = byte(); n > 0; n--) out += String.fromCharCode(byte()); return out; };
+  if (byte() !== 2) throw 'That PoE Atlas Planner link uses a format this tool doesn’t know yet.';
+  const league = text(); text(); num();
+  if (!/^3\.30(\.|$)/.test(league)) throw `That link is for the ${league.slice(0, 12) || 'unknown'} atlas tree. This tool only has the 3.30 tree.`;
+  const n = num(); if (n > 2000) throw damaged;
+  const ids = []; for (let i = 0, id = 0; i < n; i++) { id += num(); ids.push(id); }
+  const choices = new Map();
+  for (let k = num(); k > 0; k--) { const at = num(), effect = num(); if (at >= ids.length) throw damaged; const list = PAP_FX[ids[at]], c = list ? list.indexOf(effect) : -1; if (c >= 0) choices.set(ids[at], c); }
+  if (p !== bytes.length) throw damaged;
+  return {name, ids, choices};
+}
+function plannerLink(t) {                 // returns a layout, or null if the text isn't a planner link
+  const m = /#p=([^&\s]+)/.exec(t);
+  const bare = /^Ag[A-Za-z0-9_-]{16,}={0,2}$/.test(t);
+  if (!m && !bare) {
+    if (/poeatlasplanner\.com/i.test(t)) throw 'That address doesn’t contain the tree. On PoE Atlas Planner, copy the full link (it has “#p=” in it).';
+    return null;
+  }
+  const preset = /[?&]preset=([\w-]+)/.exec(t);
+  return readPlanner(bare ? t : m[1], cleanName(preset ? preset[1].replace(/-/g, ' ') : 'Planner link'));
+}
+
+/* ---------- screenshot import ---------- */
+const shotDlg = $('shot'), shotCv = $('shotCv'), shotCtx = shotCv.getContext('2d');
+let shotReader = null, shot = null;          // shot = the picture being read and what's been found in it
+const SHOT_RAD = {n: 75, N: 110, K: 150, W: 150, S: 150};
+const GATES = N.map((n, i) => i).filter(i => N[i].t === 'W');
+const isPicture = f => f && /^image\//.test(f.type);
+
+async function openShot(file) {
+  if (!file) return;
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch (e) { const msg = 'That picture couldn’t be opened. Try a PNG or JPG.'; if (dlg.open) $('ioErr').textContent = msg; else toast(msg); return; }
+  const k = Math.min(1, 2880 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  if (c.width < 200 || c.height < 200) { const msg = 'That picture is too small to read.'; if (dlg.open) $('ioErr').textContent = msg; else toast(msg); return; }
+  if (shot && shot.edited && !confirm('Read this new picture instead? Your corrections to the current one will be lost.')) return;
+  closeChoose(); hideTip(); closeName(); if (dlg.open) dlg.close();
+  const d = g.getImageData(0, 0, c.width, c.height);
+  shot = {pic: c, img: {data: d.data, w: c.width, h: c.height}, t: null, set: new Set([START]), unsure: new Set(), maybe: new Set(), choices: new Map(), stage: 'working', edited: false, hover: null, view: null, progress: 0};
+  $('shotPoints').value = ''; $('shotMarks').checked = true;
+  if (!shotDlg.open) shotDlg.showModal();
+  shotSize(); shotFit(); shotUI(); shotRun(shot);
+}
+function shotRun(job) {                      // find the tree a slice at a time, so the page stays responsive
+  shotReader = shotReader || makeShotReader(N, L, adj, START);
+  let al = null;
+  const tick = () => {
+    if (shot !== job || !shotDlg.open || job.stage !== 'working') return;
+    try {
+      al = al || shotReader.aligner(job.img);
+      const until = performance.now() + 60; let p = 0;
+      do p = al.step(); while (p < 1 && performance.now() < until);
+      job.progress = p;
+      if (p < 1) { shotUI(); setTimeout(tick, 15); return; }
+      job.t = al.result();
+      if (!(job.t.score >= 5)) { job.t = null; job.stage = 'lost'; shotUI(); shotDraw(); return; }
+      shotRead();
+    } catch (e) { console.error(e); job.t = null; job.stage = 'lost'; shotUI(); shotDraw(); }
+  };
+  setTimeout(tick, 60);
+}
+function shotPointsTyped() { const v = Math.round(+$('shotPoints').value); return v > 0 && v <= N.length ? v : 0; }
+function shotRead() {
+  const r = shotReader.read(shot.img, shot.t, shotPointsTyped());
+  shot.set = r.set; shot.unsure = r.unsure; shot.maybe = r.maybe; shot.whole = r.whole; shot.stage = 'review';
+  const first = !shot.shown || shot.refit; shot.edited = false; shot.shown = true; shot.refit = false;
+  shotUI(); if (first) shotFit(); else shotDraw();
+}
+function shotUI() {
+  if (!shot) return;
+  const s = shot.stage, review = s === 'review';
+  const linked = connectedFromStart(shot.set), found = linked.size - 1, loose = shot.set.size - linked.size, typed = shotPointsTyped();
+  const doubt = [...shot.unsure].filter(i => shot.set.has(i)).length;
+  $('shotBusy').hidden = s !== 'working'; $('shotBusy').firstElementChild.style.width = Math.round(shot.progress * 100) + '%';
+  $('shotStatus').textContent = s === 'working' ? `Finding the atlas tree in your picture… ${Math.round(shot.progress * 100)}%`
+    : s === 'lost' ? 'Couldn’t find the atlas tree in this picture. You can line it up by hand.'
+    : s === 'hand1' ? 'Step 1 of 2: click the starting node in the very centre of the tree.'
+    : s === 'hand2' ? 'Step 2 of 2: click any one of the four large gateway nodes (top left, top right, bottom left or bottom right).'
+    : `${found} point${found === 1 ? '' : 's'} read`;
+  $('shotStatus').classList.toggle('big', review);
+  const warn = [];
+  if (review) {
+    if (shot.t.score < 12) warn.push('The line-up may be off. Check that the green rings sit on nodes, or line it up by hand.');
+    if (!found) warn.push('No taken nodes were found.');
+    if (typed && found !== typed) warn.push(`That doesn’t match the ${typed} you entered (${found > typed ? found - typed + ' too many' : typed - found + ' missing'}).`);
+    if (doubt) warn.push(`${doubt} amber node${doubt > 1 ? 's are' : ' is'} a guess, often where something covers the picture. Please check ${doubt > 1 ? 'them' : 'it'}.`);
+    if (loose) warn.push(`${loose} red node${loose > 1 ? 's don’t' : ' doesn’t'} connect to the start and will be left out.`);
+    if (!shot.whole) warn.push('Part of the tree is outside this picture, so nodes there can’t be read.');
+  }
+  $('shotWarn').innerHTML = warn.map(w => `<div>${esc(w)}</div>`).join('');
+  $('shotMatch').hidden = !(review && typed && found === typed);
+  const ch = review ? [...linked].filter(i => N[i].vr).sort((a, b) => N[a].name.localeCompare(N[b].name)) : [];
+  $('shotChoiceSec').hidden = !ch.length;
+  const sig = ch.join(',');
+  if ($('shotChoices').dataset.sig !== sig) {
+    $('shotChoices').dataset.sig = sig;
+    $('shotChoices').innerHTML = ch.map(i => `<label><span>${esc(N[i].name)}</span><select data-i="${i}">${N[i].vr.map((v, k) => `<option value="${k}"${(shot.choices.get(i) || 0) === k ? ' selected' : ''}>${esc(v.join(', '))}</option>`).join('')}</select></label>`).join('');
+  }
+  $('shotOpen').disabled = !(review && found > 0);
+  $('shotAgain').hidden = !(review && shot.edited);
+  $('shotHand').hidden = s === 'working';
+  $('shotHand').textContent = s === 'hand1' || s === 'hand2' ? 'Cancel line-up' : 'Line up by hand';
+  $('shotHelp').hidden = !review; $('shotMarks').parentElement.hidden = !review;
+}
+
+/* the picture view */
+function shotSize() {
+  const box = shotCv.parentElement.getBoundingClientRect(), r = window.devicePixelRatio || 1;
+  shotCv.width = Math.max(1, Math.round(box.width * r)); shotCv.height = Math.max(1, Math.round(box.height * r));
+}
+function shotFit() {                       // show the tree as large as possible, or the whole picture until it's found
+  if (!shot) return;
+  const w = shotCv.clientWidth, h = shotCv.clientHeight;
+  let x0 = 0, y0 = 0, x1 = shot.img.w, y1 = shot.img.h;
+  if (shot.t && shot.stage === 'review') {
+    const [bx0, by0, bx1, by1] = D.bounds, t = shot.t;
+    x0 = Math.max(0, bx0 * t.s + t.x); y0 = Math.max(0, by0 * t.s + t.y); x1 = Math.min(x1, bx1 * t.s + t.x); y1 = Math.min(y1, by1 * t.s + t.y);
+    if (!(x1 - x0 > 40 && y1 - y0 > 40)) { x0 = 0; y0 = 0; x1 = shot.img.w; y1 = shot.img.h; }
+  }
+  const z = Math.min(w / (x1 - x0), h / (y1 - y0)) || 1;
+  shot.view = {z, x: (w - (x0 + x1) * z) / 2, y: (h - (y0 + y1) * z) / 2}; shotDraw();
+}
+const shotPos = i => [(N[i].x * shot.t.s + shot.t.x + .5) * shot.view.z + shot.view.x, (N[i].y * shot.t.s + shot.t.y + .5) * shot.view.z + shot.view.y];
+const shotRadius = i => SHOT_RAD[N[i].t] * shot.t.s * shot.view.z;
+function shotDraw() {
+  if (!shot || !shot.view) return;
+  const g = shotCtx, r = window.devicePixelRatio || 1, v = shot.view;
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, shotCv.clientWidth, shotCv.clientHeight);
+  g.imageSmoothingEnabled = v.z < 3; g.drawImage(shot.pic, v.x, v.y, shot.img.w * v.z, shot.img.h * v.z);
+  if (!shot.t || shot.stage !== 'review') return;
+  const linked = connectedFromStart(shot.set), marks = $('shotMarks').checked;
+  const ring = (i, color, dash, extra = 2) => { const [x, y] = shotPos(i); g.beginPath(); g.arc(x, y, Math.max(3.5, shotRadius(i) + extra), 0, 7);
+    g.setLineDash(dash || []); g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,.75)'; g.stroke(); g.lineWidth = 1.75; g.strokeStyle = color; g.stroke(); g.setLineDash([]); };
+  if (marks) {
+    for (const i of shot.set) if (i !== START) ring(i, !linked.has(i) ? '#ff5d5d' : shot.unsure.has(i) ? '#ffb02e' : '#3dff7a');
+    for (const i of shot.maybe) if (!shot.set.has(i)) ring(i, '#ffb02e', [3, 3]);
+    ring(START, '#ffffff', null, 3);
+  }
+  if (shot.hover !== null) ring(shot.hover, '#ffffff', null, 5);
+}
+function shotHit(mx, my) {
+  if (!shot || !shot.t || shot.stage !== 'review') return null;
+  let best = null, bd = 1e9;
+  for (let i = 0; i < N.length; i++) { if (N[i].t === 'M' || i === START) continue; const [x, y] = shotPos(i), d = Math.hypot(x - mx, y - my);
+    if (d < bd && d <= Math.max(9, shotRadius(i) * 1.4)) { best = i; bd = d; } }
+  return best;
+}
+function shotToggle(i) {
+  if (shot.set.has(i)) { shot.set.delete(i); shot.unsure.delete(i); }
+  else {                                   // like the planner: add the shortest path to it as well
+    const linked = connectedFromStart(shot.set), prev = new Map([...linked].map(j => [j, null])), q = [...linked];
+    for (let k = 0; k < q.length && !prev.has(i); k++) for (const j of adj[q[k]]) if (!prev.has(j) && N[j].t !== 'M') { prev.set(j, q[k]); q.push(j); }
+    for (let j = i; j !== null && j !== undefined && !linked.has(j); j = prev.get(j)) { shot.set.add(j); shot.unsure.delete(j); }
+    shot.set.add(i); shot.unsure.delete(i);
+  }
+  shot.maybe.delete(i); shot.edited = true; shotUI(); shotDraw();
+}
+function shotClick(mx, my) {
+  if (shot.stage === 'review') { const i = shotHit(mx, my); if (i !== null) shotToggle(i); return; }
+  if (shot.stage !== 'hand1' && shot.stage !== 'hand2') return;
+  const x = (mx - shot.view.x) / shot.view.z - .5, y = (my - shot.view.y) / shot.view.z - .5;
+  if (shot.stage === 'hand1') { shot.first = [x, y]; shot.stage = 'hand2'; shotUI(); shotDraw(); shotDot(mx, my); return; }
+  const [ax, ay] = shot.first, dx = x - ax, dy = y - ay, a = N[START];
+  const gate = GATES.find(i => (N[i].x > a.x) === (dx > 0) && (N[i].y > a.y) === (dy > 0));
+  const s = Math.hypot(dx, dy) / Math.hypot(N[gate].x - a.x, N[gate].y - a.y);
+  if (!(s * shotReader.span > 150)) { toast('Those two clicks are too close together'); return; }
+  const rough = {s, x: ax - a.x * s, y: ay - a.y * s}, job = shot;
+  job.stage = 'working'; job.progress = 1; shotUI(); $('shotStatus').textContent = 'Reading…';
+  setTimeout(() => { if (shot !== job || !shotDlg.open) return; job.t = shotReader.tune(job.img, rough); job.refit = true; shotRead(); }, 40);
+}
+function shotDot(x, y) { const g = shotCtx; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fillStyle = '#3dff7a'; g.fill(); }
+function shotZoom(f, mx = shotCv.clientWidth / 2, my = shotCv.clientHeight / 2) {
+  if (!shot || !shot.view) return;
+  const v = shot.view, base = Math.min(shotCv.clientWidth / shot.img.w, shotCv.clientHeight / shot.img.h) || 1;
+  const z = Math.max(base * .5, Math.min(base * 12, v.z * f)), k = z / v.z;
+  v.x = mx - (mx - v.x) * k; v.y = my - (my - v.y) * k; v.z = z; shotDraw();
+}
+{
+  const ptr = new Map(); let moved = 0, spread = 0;
+  const at = e => { const r = shotCv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  shotCv.addEventListener('pointerdown', e => { shotCv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, at(e)); if (ptr.size === 1) moved = 0; else { moved = 99; spread = 0; } });
+  shotCv.addEventListener('pointermove', e => {
+    if (!shot || !shot.view) return;
+    const p = at(e), old = ptr.get(e.pointerId);
+    if (!old) { const i = shotHit(...p); if (i !== shot.hover) { shot.hover = i; shotDraw(); }
+      const tip = $('shotTip'); tip.hidden = i === null; if (i !== null) { tip.textContent = N[i].name; tip.style.left = Math.min(p[0] + 14, shotCv.clientWidth - tip.offsetWidth - 4) + 'px'; tip.style.top = p[1] + 14 + 'px'; }
+      shotCv.style.cursor = i !== null ? 'pointer' : shot.stage.startsWith('hand') ? 'crosshair' : 'grab'; return; }
+    ptr.set(e.pointerId, p);
+    if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (spread) shotZoom(d / spread, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); spread = d; return; }
+    moved += Math.abs(p[0] - old[0]) + Math.abs(p[1] - old[1]);
+    if (moved > 5) { shot.view.x += p[0] - old[0]; shot.view.y += p[1] - old[1]; $('shotTip').hidden = true; shotDraw(); }
+  });
+  const up = e => { const had = ptr.delete(e.pointerId); spread = 0; if (had && e.type === 'pointerup' && !ptr.size && moved <= 5 && shot) shotClick(...at(e)); };
+  shotCv.addEventListener('pointerup', up); shotCv.addEventListener('pointercancel', up);
+  shotCv.addEventListener('pointerleave', () => { $('shotTip').hidden = true; if (shot && shot.hover !== null) { shot.hover = null; shotDraw(); } });
+  shotCv.addEventListener('wheel', e => { e.preventDefault(); shotZoom(Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0016)), ...at(e)); }, {passive: false});
+}
+$('shotIn').onclick = () => shotZoom(1.4); $('shotOut').onclick = () => shotZoom(1 / 1.4); $('shotFitBtn').onclick = shotFit;
+$('shotMarks').onchange = shotDraw;
+$('shotPoints').addEventListener('change', () => { if (shot && shot.stage === 'review') shotRead(); else shotUI(); });
+$('shotAgain').onclick = shotRead;
+$('shotHand').onclick = () => {
+  if (!shot) return;
+  shotReader = shotReader || makeShotReader(N, L, adj, START);
+  if (shot.stage === 'hand1' || shot.stage === 'hand2') shot.stage = shot.t ? 'review' : 'lost';
+  else { shot.stage = 'hand1'; shot.hover = null; $('shotTip').hidden = true; }
+  shotUI(); shotDraw();
+};
+$('shotChoices').addEventListener('change', e => { if (e.target.dataset.i) shot.choices.set(+e.target.dataset.i, +e.target.value); });
+$('shotOpen').onclick = () => {
+  const ids = [...shot.set].filter(i => i !== START).map(i => N[i].id);
+  const choices = new Map([...shot.choices].map(([i, k]) => [N[i].id, k]));
+  const res = preview({name: 'Screenshot tree', ids, choices});
+  if (res === '') shotDlg.close(); else if (res) $('shotWarn').textContent = res;
+};
+$('shotCancel').onclick = () => shotDlg.close();
+$('shotOther').onclick = () => $('shotFile').click();
+$('shotFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openShot(f); });
+shotDlg.addEventListener('cancel', e => { if (shot && shot.edited && !confirm('Close without opening this tree? Your corrections will be lost.')) e.preventDefault(); });
+shotDlg.addEventListener('close', () => { if (!shotDlg.open) { shot = null; $('shotChoices').dataset.sig = ''; } });
+addEventListener('resize', () => { if (shotDlg.open) { shotSize(); shotFit(); } });
+$('ioShot').onclick = () => $('shotFile').click();
+addEventListener('paste', e => {              // Ctrl+V a screenshot anywhere
+  const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(isPicture);
+  if (f) { e.preventDefault(); openShot(f); }
+});
+addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+addEventListener('drop', e => {
+  const files = [...e.dataTransfer.files]; if (!files.length) return;
+  e.preventDefault(); const f = files.find(isPicture);
+  if (f) openShot(f); else toast('Drop a picture here to read a tree from it. For .json layouts, use Import.');
+});
 })();
 </script>
 </body>

@@ -19,6 +19,7 @@ Or run it from your own computer:
 - **Optimise**: get suggested improvements to the tree you have open
 - Any number of saved loadouts, in one dropdown, colour coded by where they are saved
 - Export and import layouts as JSON files, text or links; imports open as a preview until you save them
+- Import **PoE Atlas Planner** links, or read a tree from a **screenshot**
 - **Link folder** (Chrome or Edge on a computer): keep loadouts as JSON files in a folder of your choice
 - **Import folder** (browsers that can't link one, such as Firefox): add a whole folder of layouts at once
 - **Back up all**: download every loadout as one file, and restore it with **Import**
@@ -50,6 +51,23 @@ only shown if it found something worth changing:
 Added nodes are shown in green and removed ones in red, with the stat changes listed. **Use this tree** opens an
 option as an unsaved preview, so your loadout isn't changed. Upgrade and Rework rely on the same farming-tree
 data as the builder, and neither judges profit. Unlocked notables are forgotten when you close the page.
+
+## Importing from elsewhere
+
+**PoE Atlas Planner.** Press **Import**, paste the address from poeatlasplanner.com (the one containing
+`#p=`) and press **Open pasted layout**. Only 3.30 trees can be opened.
+
+**Screenshot.** Press **Import**, then **From screenshot…**. You can also paste a screenshot (Ctrl+V) or drag
+a picture onto the page.
+
+1. Wait a few seconds while the tree is found.
+2. Check the rings. Green is read as taken, amber needs a look. Click a node to add or remove it.
+3. If you can see the number of points in the picture, type it in to help the reading.
+4. Pick the effects for any choice nodes (a screenshot doesn't show them), then press **Open this tree**.
+
+Whole-tree screenshots work best. Parts hidden behind menus or chat may be guessed or missed, and parts
+outside the picture can't be read. If the tree isn't found, **Line up by hand** asks you to click the centre
+node and one gateway. The picture is read inside your browser and isn't uploaded anywhere.
 
 ## Where your loadouts are saved
 
