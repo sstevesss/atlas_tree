@@ -167,6 +167,13 @@
   .rchip.before{box-shadow:-5px 0 0 -1px var(--gold2)} .rchip.after{box-shadow:5px 0 0 -1px var(--gold2)}
   .rsign{padding:0 6px;font-weight:700;line-height:1.5;color:var(--gold2);background:none;border-color:transparent}
   .rank details{margin-top:6px} .rclear{margin-top:6px}
+  .tline{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+  .tchip{display:inline-flex;align-items:center;gap:8px;padding:3px 4px 3px 10px;font-size:12px;border:1px solid #a8574c;border-radius:999px;background:#1d1210}
+  .tchip.never{border-style:dashed}
+  .tchip .oseg button{padding:1px 8px;font-size:11px}
+  .tchip.never .oseg button.on{color:#ffb3a6;border-color:#ff6b5a;background:#2a1512}
+  .tchip .tx{padding:0 4px;font-size:11px;background:none;border:0;color:var(--muted)}
+  #optDetail tr.turned th,#impDetail tr.turned th{color:#ffb3a6}
   #optDetail tr.ranked th,#impDetail tr.ranked th{color:var(--gold2)}
   .osmall{list-style:none;margin:0;padding:0;font-size:12px} .osmall li{padding:2px 0 2px 34px;text-indent:-34px} .osmall b{display:inline-block;width:34px;text-indent:0}
   .osmall li.uniq b{color:#8ee9b0} .osmall li.gone b{color:#ff9d8f}
@@ -349,6 +356,7 @@
       <span class="oseg" id="impNew"></span>
       <p class="hint" id="impNewHint" style="margin-top:6px"></p>
       <details id="impSkip"><summary id="impSkipSum"></summary><div class="onames" id="impSkipList"></div></details>
+      <div id="impNever"></div>
       <div id="impMsg" role="status"></div>
       <div id="impResults" hidden>
         <div id="impCards"></div>
@@ -1698,6 +1706,28 @@ function makeOptimiser(N, adj, START, POP) {
     const f = info[i]; if (f.variants) return false;
     return !f.g || !!tier(f.g, c) || Object.keys(w).some(k => RANK_MECH[k] === f.g);
   }
+  /* stats the player turned down: [{k, never}]. For a kind of content its whole cluster counts, not only the chance nodes */
+  const WHOLE = new Set(['gold', 'threads', 'divination', 'shrine', 'strongbox', 'rogue', 'essence', 'spirit', 'flora', 'ore', 'mercenary',
+    'anomaly', 'mirage', 'delirium', 'beyond', 'wildwood', 'sentinel']);
+  const inCluster = new Set(N.filter(n => n.t === 'M').map(n => n.g));
+  function turned(i, k, turn) {                 // '' | 'less' | 'never' for node i with effect choice k
+    let out = '';
+    if (!turn || !turn.length || i === START) return out;
+    const text = lines(i, k), f = info[i];
+    for (const t of turn) {
+      const re = RANKABLE.find(s => s[0] === t.k)[2];
+      const hit = text.some(l => re.test(l)) || (WHOLE.has(t.k) && (f.variants ? f.variants[k] : f.g) === RANK_MECH[t.k]);
+      if (hit) { if (t.never) return 'never'; out = 'less'; }
+    }
+    return out;
+  }
+  const otherChoice = (i, first, turn) => {            // the effect choice that gets round what was turned down, if there is one
+    const how = k => ({'': 0, less: 1, never: 2})[turned(i, k, turn)];
+    let k = first; N[i].vr.forEach((v, j) => { if (how(j) < how(k)) k = j; });
+    return k;
+  };
+  // "never" shuts a node out altogether, except small nodes on the main paths: those are only walked through when needed
+  const avoidable = i => N[i].t !== 'n' || inCluster.has(N[i].g);
   // rank: [{k, eq}] best first; eq = counts the same as the one before it. Each step down counts for about two thirds
   function weights(rank) {
     const w = {}; let level = 0;
@@ -1729,7 +1759,7 @@ function makeOptimiser(N, adj, START, POP) {
     const monsters = selected.has('Magic Monsters') || selected.has('Rare Monsters');
     const bisShown = monsters && !marked.some(i => N[i].id === BISMUTH);
     const bisOn = bisShown && !!req.bis;
-    return {selected, altarPicked, altar, orePicked, oreOn, bisShown, bisOn, down: !!req.down};
+    return {selected, altarPicked, altar, orePicked, oreOn, bisShown, bisOn, down: !!req.down, turn: req.turn || []};
   }
   // how much a mechanic matters here: 'sel' picked, 'gen' general, 'alt' chosen altar, 'occ' occasional, '' leave alone
   function tier(g, c) {
@@ -1748,10 +1778,11 @@ function makeOptimiser(N, adj, START, POP) {
     let t, k = 0;
     if (f.variants) {                         // pick the effect that suits the strategy best
       const rank = {sel: 4, gen: 3, alt: 2, occ: 1, '': 0};
-      let best = -1; t = '';
+      let top = -9; t = '';
       f.variants.forEach((m, v) => {
         let tv = m === ORE && c.oreOn ? 'gen' : tier(m, c);
-        if (rank[tv] > best) { best = rank[tv]; t = tv; k = v; }
+        const how = turned(i, v, c.turn), r = rank[tv] - (how === 'never' ? 8 : how === 'less' ? 4.5 : 0);
+        if (r > top) { top = r; t = tv; k = v; }
       });
     } else t = tier(f.g, c);
     if (!t) return {v: 0, k};
@@ -1777,6 +1808,7 @@ function makeOptimiser(N, adj, START, POP) {
     const must = new Set(req.must), want = new Set(req.want);
     const extra = new Set((req.only ? [] : [...(c.oreOn ? ORE_LOOT : []), ...(c.bisOn ? ORE_BISMUTH : [])]).map(id => idx.get(id)).filter(i => i !== undefined));
     const stats = EMPHASIS[emphasis].stats, w = weights(req.rank), lean = EMPHASIS[emphasis].lean;
+    const shut = new Uint8Array(N.length);       // blocked only because of Never
     N.forEach((n, i) => {
       if (n.t === 'M' || i === START) return;
       const f = info[i], marked = must.has(i) || want.has(i);
@@ -1797,17 +1829,45 @@ function makeOptimiser(N, adj, START, POP) {
         } else v = t === 'sel' ? .22 : t === 'gen' ? .1 : t === 'alt' ? .15 : t === 'occ' ? .04 : 0;
         if (v > 0 && stats.some(s => statKeys[i].has(s))) v += .12;
       }
+      let how = '';
+      if (req.turn && req.turn.length) {
+        if (n.vr && !f.variants) pickK[i] = otherChoice(i, pickK[i], req.turn);
+        how = turned(i, pickK[i], req.turn);
+        if (how === 'less') v *= .12;
+      }
       if (lean && !blocked[i]) {                 // the player's priority list
         const u = units(i, w, pickK[i]);
         if (n.t === 'n') v += lean.small * u;
         else if (!extra.has(i)) v = v * lean.keep + (v > 0 || eligible(i, c, w) ? lean.big * u : 0);
       }
+      if (how === 'never' && !marked) { extra.delete(i); if (avoidable(i)) { if (!blocked[i]) shut[i] = 1; blocked[i] = 1; v = 0; } else v = -.06; }
       if (req.only && !marked && (n.t === 'N' || n.t === 'K')) { blocked[i] = 1; v = 0; }
       if (want.has(i)) v = 12;
       if (must.has(i)) v = 40;
       val[i] = v;
     });
+    if (shut.includes(1)) reopen(val, blocked, shut, new Set([...must, ...want, ...extra]));
     return {c, val, pickK, blocked, extra};
+  }
+
+  // Never must not wall off the main paths or a marked notable: where it would, the fewest shut nodes become passable.
+  // A cluster that can only be entered through shut nodes stays closed
+  function reopen(val, blocked, shut, wanted) {
+    const cost = new Array(N.length).fill(Infinity), from = new Array(N.length).fill(-1), done = new Uint8Array(N.length), buckets = [[START]];
+    cost[START] = 0;
+    for (let c = 0; c < buckets.length; c++) for (let h = 0; h < (buckets[c] || []).length; h++) {
+      const i = buckets[c][h]; if (done[i] || cost[i] !== c) continue; done[i] = 1;
+      for (const j of adj[i]) {
+        if (N[j].t === 'M' || (blocked[j] && !shut[j])) continue;
+        // a step costs 1, so ties go to the shorter way round; a shut small node costs far more, a shut notable more again
+        const d = c + 1 + (shut[j] ? (N[j].t === 'n' ? 1000 : 10000) : 0);
+        if (d < cost[j]) { cost[j] = d; from[j] = i; (buckets[d] || (buckets[d] = [])).push(j); }
+      }
+    }
+    for (let t = 0; t < N.length; t++) {
+      if (N[t].t === 'M' || blocked[t] && !wanted.has(t) || !done[t] || inCluster.has(N[t].g) && !wanted.has(t)) continue;
+      for (let i = t; i >= 0; i = from[i]) if (shut[i] && blocked[i]) { blocked[i] = 0; val[i] = -.06; }
+    }
   }
 
   /* ----- search ----- */
@@ -2061,9 +2121,9 @@ function makeOptimiser(N, adj, START, POP) {
     return prize.filter(i => !set.has(i) && (used.has(N[i].g) || nb[i].some(j => j !== START && set.has(j))));
   }
   /* the same notables on shorter routes; null if no shorter route was found. Nodes giving a ranked stat are kept too */
-  function tighten(set, rank) {
-    const w = weights(rank);
-    const keep = [...set].filter(i => i !== START && (isFixed(i) || info[i].g || N[i].vr || units(i, w, 0) > 0));
+  function tighten(set, rank, turn, choice) {
+    const w = weights(rank), never = i => turned(i, (choice && choice.get(i)) ?? 0, turn) === 'never';
+    const keep = [...set].filter(i => i !== START && (isFixed(i) || (!never(i) && (info[i].g || N[i].vr || units(i, w, 0) > 0))));
     const blocked = new Uint8Array(M);                        // a shorter route must not pick up anything new
     for (let i = 0; i < M; i++) if (!set.has(i) && (isFixed(i) || N[i].vr)) blocked[i] = 1;
     const found = [new Set(set)]; shrink(found[0], new Set([START, ...keep]));
@@ -2077,18 +2137,25 @@ function makeOptimiser(N, adj, START, POP) {
   function improve(set, choice, kind, unlocked, budget, iterations = 1000, opts = {}) {
     const open = kind === 'rework' ? unlocked : new Set();
     const mechs = readTree(set, unlocked);
-    const m = values({must: [], want: [], mechs, altar: '', ore: false, bis: false, down: false}, 'popular');
+    const turn = opts.turn || [], m = values({must: [], want: [], mechs, altar: '', ore: false, bis: false, down: false, turn}, 'popular');
     const val = m.val, blocked = m.blocked, keep = new Set([START]);
+    const choiceOf = i => set.has(i) ? (choice.get(i) ?? 0) : m.pickK[i], howOf = i => turned(i, choiceOf(i), turn);
     for (const i of set) {
       blocked[i] = 0;
       if (i === START) continue;
-      if (open.has(i)) val[i] *= .5;                          // unlocked: worth keeping only if nothing clearly beats it
-      else if (isFixed(i)) { val[i] = 40; keep.add(i); }
+      const how = howOf(i);
+      if (open.has(i)) {                                      // unlocked: worth keeping only if nothing clearly beats it
+        if (how === 'never') { val[i] = -3; blocked[i] = 1; } else val[i] = turned(i, choiceOf(i), turn) === 'less' ? Math.min(val[i], .05) : val[i] * .5;
+      } else if (isFixed(i)) { val[i] = 40; keep.add(i); }
+      else if (how === 'never') val[i] = -.2;                 // goes unless a kept node needs it as a path
+      else if (how === 'less') val[i] = Math.max(0, val[i]) + .02;
       else val[i] += info[i].g ? .5 : .02;                    // a node picked inside a cluster was picked on purpose
     }
-    const w = weights(opts.rank), choiceOf = i => set.has(i) ? (choice.get(i) ?? 0) : m.pickK[i];
-    if (kind === 'boost') for (let i = 0; i < M; i++) if (!set.has(i) && N[i].t === 'n') val[i] = 0;   // new points only go to ranked stats
+    const w = weights(opts.rank);
+    // when there is something to boost, new points only go to ranked stats
+    if (kind === 'boost' && (opts.rank || []).length) for (let i = 0; i < M; i++) if (!set.has(i) && N[i].t === 'n') val[i] = Math.min(0, val[i]);
     if ((opts.rank || []).length) for (let i = 0; i < M; i++) {
+      if (howOf(i) === 'never') continue;
       if (N[i].t === 'n') val[i] += .45 * units(i, w, choiceOf(i));
       else if (isPrize(i) && !set.has(i) && !blocked[i] && (val[i] > 0 || eligible(i, m.c, w))) val[i] += .35 * units(i, w, choiceOf(i));
     }
@@ -2118,15 +2185,19 @@ function makeOptimiser(N, adj, START, POP) {
         for (const i of out) if (N[i].vr) ch.set(i, set.has(i) ? (choice.get(i) ?? 0) : m.pickK[i]);
         const added = [...out].filter(i => isPrize(i) && !set.has(i)), removed = [...set].filter(i => isPrize(i) && !out.has(i));
         const gain = score(out, val) - before;
-        const better = kind === 'boost' ? ranked(out) - ranked(set) : 0;      // worth showing: at least a small node's worth
+        const unwanted = t => [...t].reduce((s, i) => { const how = turned(i, t === set ? choiceOf(i) : (ch.get(i) ?? 0), turn); return s + (how === 'never' ? 1 : how ? .6 : 0); }, 0);
+        // worth showing: at least a small node's worth of ranked stats gained or turned-down ones shed
+        const better = kind === 'boost' ? ranked(out) - ranked(set) + unwanted(set) - unwanted(out) : 0;
+        const shed = removed.some(i => howOf(i) === 'never');
         const worthwhile = kind === 'boost' ? !added.length && !removed.length && better >= .9
+          : kind === 'rework' && shed ? gain >= .3
           : added.length > 0 && gain >= .3 && (kind !== 'rework' || removed.length > 0);
         return {set: out, ch, points: out.size - 1, gain, better, added, removed, worthwhile, mechs};
       },
     };
   }
 
-  return {readTree, tighten, improve, skipped, weights, units, RANKABLE, info, STATS, EMPHASIS, ORE_LOOT, ORE_BISMUTH, ORE, EXA, EAT, context, values, connect, search, totals, addedCost, downsidesRelevant, PICKABLE_EXTRA, idx};
+  return {readTree, tighten, improve, skipped, weights, units, turned, RANKABLE, info, STATS, EMPHASIS, ORE_LOOT, ORE_BISMUTH, ORE, EXA, EAT, context, values, connect, search, totals, addedCost, downsidesRelevant, PICKABLE_EXTRA, idx};
 }
 
 /* ---------- optimiser: panel ---------- */
@@ -2163,7 +2234,7 @@ function optSync() {                           // follow whichever loadout is op
 function clearResults() { optRunId++; optBusy = false; optResults = null; optView = null; optSel = 0; optStale = false; $('optMsg').textContent = ''; }
 
 const marksOf = () => ({must: plan.must.map(id => idToIdx.get(id)), want: plan.want.map(id => idToIdx.get(id))});
-const request = () => Object.assign(marksOf(), {mechs: plan.mechs, altar: plan.altar, ore: plan.ore, bis: plan.bis, down: plan.down, only: plan.only, rank});
+const request = () => Object.assign(marksOf(), {mechs: plan.mechs, altar: plan.altar, ore: plan.ore, bis: plan.bis, down: plan.down, only: plan.only, rank, turn});
 const markOf = i => plan.must.includes(N[i].id) ? 'must' : plan.want.includes(N[i].id) ? 'want' : '';
 function setMark(i, kind) {
   const id = N[i].id;
@@ -2187,9 +2258,20 @@ function readRank(text) {
   catch (e) { return []; }
 }
 let rank = readRank((() => { try { return localStorage.getItem(RANKS); } catch (e) { return null; } })() || '[]');
+/* stats turned down: [{k, never}] */
+const TURNS = LS2 + '-turn';
+function readTurn(text) {
+  try { const seen = new Set(rank.map(r => r.k)); return listOf(JSON.parse(text)).filter(t => t && statInfo(t.k) && !seen.has(t.k) && seen.add(t.k)).map(t => ({k: t.k, never: !!t.never})); }
+  catch (e) { return []; }
+}
+let turn = readTurn((() => { try { return localStorage.getItem(TURNS); } catch (e) { return null; } })() || '[]');
+function setTurn(next) { turn = next.map(t => ({k: t.k, never: !!t.never})); prioritiesChanged(); }
 function setRank(next) {
   rank = next.map((r, j) => ({k: r.k, eq: j > 0 && !!r.eq}));
-  try { localStorage.setItem(RANKS, JSON.stringify(rank)); } catch (e) {}
+  prioritiesChanged();
+}
+function prioritiesChanged() {
+  try { localStorage.setItem(RANKS, JSON.stringify(rank)); localStorage.setItem(TURNS, JSON.stringify(turn)); } catch (e) {}
   renderRanks();
   if (optResults || optBusy) { optRunId++; optBusy = false; optView = null; optStale = !!optResults; $('optMsg').textContent = ''; }
   if (optOpen) { renderOpt(); draw(); }          // Builder results are out of date, even if the panel is closed
@@ -2203,26 +2285,39 @@ function moveStat(from, to) {
 }
 function renderRanks() {
   document.querySelectorAll('.rank').forEach(box => {
-    const used = new Set(rank.map(r => r.k)), held = document.activeElement && box.contains(document.activeElement) ? document.activeElement.closest('[data-k]') : null;
+    const used = new Set([...rank, ...turn].map(r => r.k)), held = document.activeElement && box.contains(document.activeElement) ? document.activeElement.closest('[data-k]') : null;
     box.querySelector('.rline').innerHTML = rank.map((r, j) =>
       (j ? `<button type="button" class="rsign" data-sign="${j}" title="${r.eq ? 'These count the same. Press to rank the left one higher' : 'The left one counts more. Press to make them equal'}">${r.eq ? '=' : '&gt;'}</button>` : '') +
       `<span class="rchip" tabindex="0" data-k="${r.k}" data-j="${j}" title="Drag to reorder (or use the arrow keys)"><i aria-hidden="true">&#8942;&#8942;</i>${esc(statInfo(r.k)[1])}<button type="button" data-drop="${j}" aria-label="Remove ${esc(statInfo(r.k)[1])}">&#10005;</button></span>`).join('')
       || '<span class="hint">Nothing ranked.</span>';
-    box.querySelector('summary').textContent = `+ Add a stat${rank.length ? '' : ' to rank'}`;
+    box.querySelector('.radd summary').textContent = `+ Add a stat${rank.length ? '' : ' to rank'}`;
     box.querySelector('.rtray').innerHTML = OPT.RANKABLE.filter(s => !used.has(s[0])).map(s => `<button type="button" class="chip" data-add="${s[0]}">${esc(s[1])}</button>`).join('');
     box.querySelector('.rclear').hidden = rank.length < 2;
+    box.querySelector('.tline').innerHTML = turn.map((t, j) =>
+      `<span class="tchip${t.never ? ' never' : ''}">${esc(statInfo(t.k)[1])}<span class="oseg"><button type="button" data-level="${j}" data-never="" class="${t.never ? '' : 'on'}" aria-pressed="${!t.never}" title="Only if little else is on offer">Less</button>` +
+      `<button type="button" data-level="${j}" data-never="1" class="${t.never ? 'on' : ''}" aria-pressed="${t.never}" title="No new nodes for it">Never</button></span>` +
+      `<button type="button" class="tx" data-untune="${j}" aria-label="Remove ${esc(statInfo(t.k)[1])}">&#10005;</button></span>`).join('');
+    box.querySelector('.ttray').innerHTML = OPT.RANKABLE.filter(s => !used.has(s[0])).map(s => `<button type="button" class="chip" data-down="${s[0]}">${esc(s[1])}</button>`).join('');
     if (held) { const again = box.querySelector(`[data-k="${held.dataset.k}"]`); if (again) again.focus(); }
   });
 }
 function bindRank(box) {
   box.innerHTML = '<h3>Stat priorities <small>optional</small></h3><p class="hint">Rank the general stats you care about, best first. Drag to reorder, and press &gt; to make two equal.</p>' +
-    '<div class="rline"></div><details><summary></summary><div class="chips rtray"></div></details><button type="button" class="olink rclear">Clear priorities</button>';
+    '<div class="rline"></div><details class="radd"><summary></summary><div class="chips rtray"></div></details><button type="button" class="olink rclear">Clear priorities</button>' +
+    '<h4>Turn down</h4><p class="hint"><b>Less</b> keeps a stat to a minimum. <b>Never</b> adds nothing for it.</p>' +
+    '<div class="tline"></div><details class="tadd"><summary>+ Add a stat to turn down</summary><div class="chips ttray"></div></details>';
   box.addEventListener('click', e => {
     const add = e.target.closest('[data-add]'), drop = e.target.closest('[data-drop]'), sign = e.target.closest('[data-sign]');
     if (add) setRank([...rank, {k: add.dataset.add, eq: false}]);
     else if (drop) { const j = +drop.dataset.drop, next = rank.map(r => ({...r})); next.splice(j, 1); setRank(next); }
     else if (sign) setRank(rank.map((r, j) => j === +sign.dataset.sign ? {k: r.k, eq: !r.eq} : r));
     else if (e.target.closest('.rclear')) setRank([]);
+    else {
+      const down = e.target.closest('[data-down]'), level = e.target.closest('[data-level]'), off = e.target.closest('[data-untune]');
+      if (down) setTurn([...turn, {k: down.dataset.down, never: false}]);
+      else if (level) setTurn(turn.map((t, j) => j === +level.dataset.level ? {k: t.k, never: !!level.dataset.never} : t));
+      else if (off) setTurn(turn.filter((t, j) => j !== +off.dataset.untune));
+    }
   });
   box.addEventListener('keydown', e => {
     const chip = e.target.closest('.rchip'); if (!chip || e.target !== chip) return;
@@ -2256,8 +2351,9 @@ function bindRank(box) {
   });
 }
 // ranked stats first (in their order), then the rest of the usual table
-const statRows = () => [...rank.map(r => statInfo(r.k)), ...OPT.STATS.filter(s => !rank.some(r => r.k === s[0]))];
-const rankClass = k => rank.some(r => r.k === k) ? ' class="ranked"' : '';
+const statRows = () => { const mine = [...rank, ...turn].map(r => statInfo(r.k)); return [...mine, ...OPT.STATS.filter(s => !mine.includes(s))]; };
+const picked = k => rank.some(r => r.k === k) || turn.some(t => t.k === k);
+const rankClass = k => rank.some(r => r.k === k) ? ' class="ranked"' : turn.some(t => t.k === k) ? ' class="turned"' : '';
 
 function openOpt(on) {
   optOpen = on; $('opt').hidden = !on; $('tools').hidden = on; document.body.classList.toggle('opting', on);
@@ -2345,8 +2441,9 @@ function renderAdjust() {
   if (!plan.only) {
   if (!c.altarPicked) rows.push(`<div class="otog" title="Eldritch altars. None of the trees studied took both kinds."><span>Altars</span><span class="oseg">` +
     [['', 'None'], ['exarch', 'Exarch'], ['eater', 'Eater']].map(([v, l]) => `<button data-altar="${v}" class="${plan.altar === v ? 'on' : ''}">${l}</button>`).join('') + '</span></div>');
-  if (!c.orePicked) rows.push(toggle('ore', c.oreOn, 'Ore for loot', pts(cost.ore), 'Lost Shipment and Starfall Crater chances. Worth it if you are happy to stop at ore deposits.'));
-  if (c.bisShown) rows.push(toggle('bis', c.bisOn, 'Bismuth for monsters', pts(cost.bis), 'Bismuth ore adds modifiers to magic and rare monsters. It needs ore deposits, so the two deposit notables come with it.'));
+  const noOre = turn.some(t => t.k === 'ore' && t.never);
+  if (!c.orePicked && !noOre) rows.push(toggle('ore', c.oreOn, 'Ore for loot', pts(cost.ore), 'Lost Shipment and Starfall Crater chances. Worth it if you are happy to stop at ore deposits.'));
+  if (c.bisShown && !noOre) rows.push(toggle('bis', c.bisOn, 'Bismuth for monsters', pts(cost.bis), 'Bismuth ore adds modifiers to magic and rare monsters. It needs ore deposits, so the two deposit notables come with it.'));
   if (plan.down || OPT.downsidesRelevant(req)) rows.push(toggle('down', plan.down, 'Allow downsides', '', 'Lets suggestions include keystones and notables that make something harder or take something away.'));
   }
   $('optAdjust').innerHTML = rows.length ? '<h3>Adjust</h3>' + rows.join('') : '';
@@ -2365,7 +2462,7 @@ function renderDetail() {
   const names = list => list.sort((a, b) => N[a].name.localeCompare(N[b].name))
     .map(i => `<button class="oname${R.length > 1 && !shared(i) ? ' uniq' : ''}" data-i="${i}">${esc(N[i].name)}</button>`).join('');
   const short = {popular: 'Popular', monsters: 'Monsters', loot: 'Loot', mods: 'Tough', mine: 'Balanced', strong: 'Priority'};
-  const rows = statRows().filter(([k]) => rank.some(r => r.k === k) || R.some(x => x.totals[k])).map(([k, label, , unit]) => {
+  const rows = statRows().filter(([k]) => picked(k) || R.some(x => x.totals[k])).map(([k, label, , unit]) => {
     const best = Math.max(...R.map(x => x.totals[k])), same = R.every(x => x.totals[k] === best);
     return `<tr${rankClass(k)}><th>${label}</th>` + R.map((x, j) => `<td class="${j === optSel ? 'sel' : ''}${!same && x.totals[k] === best ? ' best' : ''}">${x.totals[k] ? '+' + x.totals[k] + unit : '–'}</td>`).join('') + '</tr>';
   }).join('');
@@ -2380,6 +2477,12 @@ function renderDetail() {
   if (keys.length) warn.push(`Includes the keystone${keys.length > 1 ? 's' : ''} ${keys.map(i => esc(N[i].name)).join(', ')}. Read ${keys.length > 1 ? 'them' : 'it'} before using this tree.`);
   const odd = [...o.set].filter(i => N[i].t !== 'K' && OPT.info[i].downside);
   if (odd.length) warn.push(`Has a downside: ${odd.map(i => esc(N[i].name)).join(', ')}.`);
+  const stuck = [...o.set].filter(i => OPT.turned(i, o.ch.get(i) ?? 0, turn) === 'never');
+  if (stuck.length) {
+    const mine = stuck.filter(i => R.marks.has(i)).length;
+    if (mine) warn.push(`${mine} of your marked notables give${mine === 1 ? 's' : ''} something set to Never. Marks come first.`);
+    if (stuck.length > mine) warn.push(`${stuck.length - mine} node${stuck.length - mine === 1 ? '' : 's'} set to Never couldn’t be avoided: the paths run through ${stuck.length - mine === 1 ? 'it' : 'them'}.`);
+  }
   h += warn.map(w => `<p class="owarn">${w}</p>`).join('');
   const all = notablesIn(o), added = all.filter(i => !R.marks.has(i));
   const only = added.filter(i => !shared(i)), common = added.filter(i => shared(i));
@@ -2427,7 +2530,7 @@ $('optDetail').addEventListener('click', e => { const b = e.target.closest('[dat
 
 /* ---------- optimise panel: improves the tree that is open ---------- */
 const IMP = {
-  boost:   {label: 'Boost', name: 'Boosted', blurb: 'Same notables, with small nodes and paths moved towards your priority stats. Anything you didn’t rank may go down.'},
+  boost:   {label: 'Boost', name: 'Boosted', blurb: 'Same notables, with small nodes and paths moved towards your priority stats and away from any you turned down. Other stats may go down.'},
   tidy:    {label: 'Tighten', name: 'Tightened', blurb: 'The same notables on shorter paths, leaving points free. Small stats picked up along the old paths are given up.'},
   upgrade: {label: 'Upgrade', name: 'Upgraded', blurb: 'Keeps every notable and spends free points and weaker small nodes on more of them. A suggestion based on what current farming trees take and your priorities.'},
   rework:  {label: 'Rework', name: 'Reworked', blurb: 'May also swap out notables you unlocked. The most opinionated option.'},
@@ -2450,7 +2553,10 @@ const refusedNow = () => {
   if (mode === 'none') return new Set(N.map((n, i) => i).filter(i => (N[i].t === 'N' || N[i].t === 'K') && !alloc.has(i)));
   return new Set(OPT.skipped(alloc).filter(i => !rules().allow.has(N[i].id)));
 };
-const impSignature = () => [enc(), limit, [...unlockedNow()].sort((a, b) => a - b).join('.'), rank.map(r => r.k + (r.eq ? '=' : '')).join('.'), modeNow(),
+// notables in the open tree that give something set to Never
+const neverMine = () => myNotables().filter(i => OPT.turned(i, choice.get(i) ?? 0, turn) === 'never');
+const impSignature = () => [enc(), limit, [...unlockedNow()].sort((a, b) => a - b).join('.'), rank.map(r => r.k + (r.eq ? '=' : '')).join('.'),
+  turn.map(t => t.k + (t.never ? '!' : '')).join('.'), modeNow(),
   modeNow() === 'skip' ? [...rules().allow].sort((a, b) => a - b).join('.') : ''].join('|');
 
 function impSync() {                           // called whenever the open tree, limit or locks change
@@ -2472,14 +2578,17 @@ async function impRun() {
   const run = ++impRunId, keep = impResults[impSel] ? impResults[impSel].kind : '';
   impSig = impSignature(); impResults = []; impView = null; impSel = 0; impBusy = used() > 0;
   const set = new Set(alloc), ch = new Map(choice), budget = Math.max(limit, used()), open = unlockedNow();
-  const mode = modeNow(), opts = {rank: rank.map(r => ({...r})), refuse: refusedNow()};
+  const mode = modeNow(), opts = {rank: rank.map(r => ({...r})), turn: turn.map(t => ({...t})), refuse: refusedNow()};
   const found = [], say = t => { $('impMsg').textContent = t; renderImp(); };
   const finish = r => { r.totals = OPT.totals(r.set, r.ch); found.push(r); };
   if (!impBusy) { say('Open a loadout or allocate some points first.'); draw(); return; }
   say('Looking for shorter paths…'); draw(); await pause(); if (run !== impRunId) return;
-  const short = OPT.tighten(set, opts.rank);
+  const short = OPT.tighten(set, opts.rank, opts.turn, ch);
   if (short) finish({kind: 'tidy', set: short, ch: new Map([...ch].filter(([i]) => short.has(i))), points: short.size - 1});
-  const kinds = [...(opts.rank.length ? ['boost'] : []), ...(mode === 'none' ? [] : open.size ? ['upgrade', 'rework'] : ['upgrade'])];
+  const tuned = opts.rank.length || opts.turn.length;
+  // with no new notables, Rework still runs if it has an unwanted one to take out
+  const dropping = neverMine().some(i => open.has(i));
+  const kinds = [...(tuned ? ['boost'] : []), ...(mode !== 'none' ? (open.size ? ['upgrade', 'rework'] : ['upgrade']) : dropping ? ['rework'] : [])];
   for (const kind of kinds) {
     say({boost: 'Boosting your priority stats…', upgrade: 'Looking for upgrades…', rework: 'Trying swaps…'}[kind]); await pause(); if (run !== impRunId) return;
     const s = OPT.improve(set, ch, kind, kind === 'boost' ? new Set() : open, budget, 1000, opts);
@@ -2491,8 +2600,8 @@ async function impRun() {
   impView = found[impSel] || null;
   const notes = [];
   if (!found.length) notes.push('Nothing worth changing: no shorter route turned up, and no change looked worth what it would cost.');
-  if (!opts.rank.length) notes.push('Rank some stats above to also get a Boost option.');
-  else if (!found.some(o => o.kind === 'boost')) notes.push('Boost found no better small nodes for your priorities.');
+  if (!tuned) notes.push('Rank or turn down some stats above to also get a Boost option.');
+  else if (!found.some(o => o.kind === 'boost')) notes.push('Boost found no better small nodes for your stat choices.');
   if (mode === 'none') {}
   else if (!open.size) notes.push('Unlock a notable to also get a Rework option.');
   else if (!found.some(o => o.kind === 'rework')) notes.push('No swap for your unlocked notables looked worth it.');
@@ -2521,6 +2630,9 @@ function renderImp() {
   $('impAllSum').textContent = `Pick from a list (${mine.length})`;
   $('impAll').innerHTML = mine.map(row).join('');
   renderNew();
+  const unwanted = neverMine().filter(i => !open.has(i));
+  $('impNever').innerHTML = unwanted.length ? `<p class="owarn">${unwanted.length} of your notables give${unwanted.length === 1 ? 's' : ''} something set to Never: ` +
+    `${unwanted.map(i => esc(N[i].name)).join(', ')}. ${unwanted.length === 1 ? 'It stays' : 'They stay'} while locked.</p><button type="button" class="olink" data-unwanted="1">Unlock ${unwanted.length === 1 ? 'it' : 'them'} so Rework can remove ${unwanted.length === 1 ? 'it' : 'them'}</button>` : '';
   const R = impResults;
   $('impResults').hidden = !R.length;
   if (!R.length) return;
@@ -2531,9 +2643,11 @@ function renderImp() {
     return `<button class="ocard${k === impSel ? ' on' : ''}" data-k="${k}"><b>${IMP[o.kind].label}</b><small>${o.points} pts${free && o.kind !== 'tidy' ? ` · ${free} free` : ''}<br>${change}</small></button>`;
   }).join('');
   const o = R[impSel], now = OPT.totals(alloc, choice);
-  const td = (v, base, j) => `<td class="${j === impSel ? 'sel' : ''}${v > base ? ' up' : v < base ? ' down' : ''}">${v ? '+' + v + '%' : '–'}</td>`;
-  const rows = statRows().filter(([k]) => rank.some(r => r.k === k) || now[k] || R.some(x => x.totals[k])).map(([k, label]) =>
-    `<tr${rankClass(k)}><th>${label}</th><td>${now[k] ? '+' + now[k] + '%' : '–'}</td>${R.map((x, j) => td(x.totals[k], now[k], j)).join('')}</tr>`).join('');
+  // green for a change the player would want: more of a stat, or less of a turned-down one
+  const td = (v, base, j, k) => { const sign = turn.some(t => t.k === k) ? -1 : 1, d = (v - base) * sign;
+    return `<td class="${j === impSel ? 'sel' : ''}${d > 0 ? ' up' : d < 0 ? ' down' : ''}">${v ? '+' + v + '%' : '–'}</td>`; };
+  const rows = statRows().filter(([k]) => picked(k) || now[k] || R.some(x => x.totals[k])).map(([k, label]) =>
+    `<tr${rankClass(k)}><th>${label}</th><td>${now[k] ? '+' + now[k] + '%' : '–'}</td>${R.map((x, j) => td(x.totals[k], now[k], j, k)).join('')}</tr>`).join('');
   const blurb = o.kind === 'tidy' && rank.length ? 'The same notables on shorter paths, leaving points free. Nodes giving your priority stats are kept; other small stats on the old paths are given up.' : IMP[o.kind].blurb;
   let h = `<p class="hint">${blurb}</p>` +
     `<table><thead><tr><th></th><td>Now</td>${R.map((x, j) => `<td class="${j === impSel ? 'sel' : ''}">${IMP[x.kind].label}</td>`).join('')}</tr></thead><tbody>` +
@@ -2573,6 +2687,10 @@ function renderNew() {
   $('impSkipSum').textContent = `Skipped notables (${passed.length}): press one to allow it`;
   $('impSkipList').innerHTML = passed.map(i => `<button type="button" class="oname${allow.has(N[i].id) ? ' uniq' : ''}" data-allow="${i}" aria-pressed="${allow.has(N[i].id)}">${allow.has(N[i].id) ? '&#10003; ' : ''}${esc(N[i].name)}</button>`).join('');
 }
+$('impNever').addEventListener('click', e => {
+  if (!e.target.closest('[data-unwanted]')) return;
+  const u = unlockedIds(); neverMine().forEach(i => u.add(N[i].id)); impSync(); draw();
+});
 $('impNew').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (!b || modeNow() === b.dataset.mode) return; rules().mode = b.dataset.mode; impSync(); draw(); });
 $('impSkipList').addEventListener('click', e => {
   const b = e.target.closest('[data-allow]'); if (!b) return;

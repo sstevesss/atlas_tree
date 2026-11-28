@@ -45,8 +45,8 @@ only shown if it found something worth changing:
 
 - **Tighten**: the same notables on shorter paths, leaving points free. Some small stats on the old paths are
   given up.
-- **Boost**: appears once you rank some stats (see Stat priorities below). Keeps your notables and moves small
-  nodes and paths towards those stats.
+- **Boost**: appears once you rank or turn down some stats (see Stat priorities below). Keeps your notables and
+  moves small nodes and paths to suit those choices.
 - **Upgrade**: keeps every notable, and spends free points (up to your limit) and weaker small nodes on more.
 - **Rework**: appears once you unlock a notable (click it on the tree), and may swap unlocked ones out.
 
@@ -66,6 +66,16 @@ Builder and Optimise share one optional list of general stats, such as `Pack siz
 In Builder, ranking stats changes the options to **Balanced**, **Priorities first** and **Most popular**, and adds an
 **Only my marked notables** choice under **Adjust**. In Optimise it adds a **Boost** option, which keeps your notables
 and moves small nodes and paths towards your stats. **Tighten** then keeps every node that gives a ranked stat.
+
+**Turn down** lists stats you'd rather not have. They apply to Builder and Optimise:
+
+- **Less**: heavily downweighted. It can still appear if little else is on offer.
+- **Never**: nothing new is added for it. For a kind of content, such as shrines, that covers its whole cluster.
+  Small nodes on the main paths can still be walked through when there is no other way, and notables you marked in
+  Builder are still included.
+
+Optimise keeps your locked notables even if they give something set to **Never**. It tells you which ones and offers
+to unlock them so that **Rework** can remove them.
 
 ## New notables in Optimise
 
