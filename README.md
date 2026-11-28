@@ -15,19 +15,20 @@ Or run it from your own computer:
 
 - Click a node to allocate it (the path is filled in for you), with search and highlighting
 - Totals of all allocated modifiers
-- **Optimiser**: mark the notables you care about and compare suggested trees
+- **Builder**: mark the notables you care about and compare suggested trees
+- **Optimise**: get suggested improvements to the tree you have open
 - Any number of saved loadouts, in one dropdown, colour coded by where they are saved
 - Export and import layouts as JSON files, text or links; imports open as a preview until you save them
 - **Link folder** (Chrome or Edge on a computer): keep loadouts as JSON files in a folder of your choice
 - **Import folder** (browsers that can't link one, such as Firefox): add a whole folder of layouts at once
 - **Back up all**: download every loadout as one file, and restore it with **Import**
 
-## Optimiser
+## Builder
 
-1. Press **✦ Optimise**.
+1. Press **✦ Builder**.
 2. Click notables or keystones: once for **Must have**, twice for **Want**, three times to clear. With nothing
    marked, you can pick what you're farming instead.
-3. Press **Optimise** and compare the options. Your current tree isn't changed.
+3. Press **Build** and compare the options. Your current tree isn't changed.
 4. Use the **Adjust** choices (such as altars or ore) to re-run. Only the relevant ones appear.
 5. Press **Use this tree** to open an option as a preview, then **Save** or **Discard** it.
 
@@ -35,6 +36,20 @@ Suggestions are weighted by which notables appeared in 44 farming trees collecte
 the 3.30 league. It doesn't judge profit, so check the result before using it. Where a node offers a choice of
 effects, check the ones listed under **Effect choices to check**. Stat totals only add up numbers written on
 nodes. Marked notables and Adjust choices are remembered in your browser but aren't included in exported files.
+
+## Optimise
+
+Open a loadout (or allocate some points), then press **↻ Optimise**. Up to three options appear, and each is
+only shown if it found something worth changing:
+
+- **Tighten**: the same notables on shorter paths, leaving points free. Some small stats on the old paths are
+  given up.
+- **Upgrade**: keeps every notable, and spends free points (up to your limit) and weaker small nodes on more.
+- **Rework**: appears once you unlock a notable (click it on the tree), and may swap unlocked ones out.
+
+Added nodes are shown in green and removed ones in red, with the stat changes listed. **Use this tree** opens an
+option as an unsaved preview, so your loadout isn't changed. Upgrade and Rework rely on the same farming-tree
+data as the builder, and neither judges profit. Unlocked notables are forgotten when you close the page.
 
 ## Where your loadouts are saved
 

@@ -129,13 +129,22 @@
   #mini{position:absolute;inset:auto;left:12px;bottom:12px;width:170px;height:170px;border:1px solid var(--line);border-radius:8px;
     background:rgba(10,12,18,.85);cursor:pointer;z-index:2}
   @media (max-width:760px){#mini{width:110px;height:110px}}
-  #optLegend{position:absolute;left:12px;top:12px;z-index:2;max-width:min(380px,calc(100% - 24px));padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:rgba(17,20,27,.92);font-size:12px;color:var(--muted);pointer-events:none}
-  #optLegend b{color:var(--gold2);margin-right:4px}
-  #optLegend .dot{margin-left:2px} #optLegend span{margin-right:5px}
+  #optLegend,#impLegend{position:absolute;left:12px;top:12px;z-index:2;max-width:min(380px,calc(100% - 24px));padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:rgba(17,20,27,.92);font-size:12px;color:var(--muted);pointer-events:none}
+  #optLegend b,#impLegend b{color:var(--gold2);margin-right:4px}
+  #optLegend .dot,#impLegend .dot{margin-left:2px} #optLegend span,#impLegend span{margin-right:5px}
   .ring{display:inline-block;width:11px;height:11px;border:2px solid;border-radius:50%;vertical-align:-1px}
-  @media (max-width:760px){#optLegend{top:56px}}
-  #optOpen{position:absolute;right:14px;top:12px;z-index:4;padding:8px 16px;font-weight:600;color:var(--gold2);border-color:var(--gold);background:rgba(27,26,16,.95)}
-  #opt{width:360px;flex:none;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);z-index:5;min-height:0}
+  @media (max-width:760px){#optLegend,#impLegend{top:56px}}
+  .oname.gone{border-color:#a8574c;color:#ffb3a6} .oname.unlocked{border-color:#c9953a;border-style:dashed;color:#f3d08c}
+  .dot.gone{background:#ff6b5a} .ring.unl{border-color:#f0b248;border-style:dashed}
+  #impDetail td.up,#impDetail td.sel.up{color:#8ee9b0} #impDetail td.down,#impDetail td.sel.down{color:#ff9d8f}
+  .osmall{list-style:none;margin:0;padding:0;font-size:12px} .osmall li{padding:2px 0 2px 34px;text-indent:-34px} .osmall b{display:inline-block;width:34px;text-indent:0}
+  .osmall li.uniq b{color:#8ee9b0} .osmall li.gone b{color:#ff9d8f}
+  #imp summary{cursor:pointer;font-size:12px;color:var(--muted);margin-top:8px}
+  #tools{position:absolute;right:14px;top:12px;z-index:4;display:flex;gap:8px}
+  #tools[hidden]{display:none}
+  #tools button:disabled{opacity:.45;cursor:default}
+  #optOpen,#impOpen{padding:8px 16px;font-weight:600;color:var(--gold2);border-color:var(--gold);background:rgba(27,26,16,.95)}
+  #opt,#imp{width:360px;flex:none;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);z-index:5;min-height:0}
   .ohead{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
   .ohead h2{margin:0;font:600 17px/1.2 Georgia,serif;color:var(--gold2)}
   .ohead button{padding:3px 9px}
@@ -160,34 +169,35 @@
   .orow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
   .orow label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
   #optRun{padding:7px 18px;font-weight:600}
-  #optMsg{margin-top:8px;font-size:13px;color:var(--gold);min-height:1px}
+  #optMsg,#impMsg{margin-top:8px;font-size:13px;color:var(--gold);min-height:1px}
   .otog{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}
   .otog .oseg{margin-left:auto}
   label.otog{cursor:pointer}
   .otog input{accent-color:#d6b46a;width:15px;height:15px;margin:0}
   .otog small{margin-left:auto;color:var(--muted);font-size:12px}
-  #optCards{display:flex;gap:6px;margin-top:14px}
+  #optCards,#impCards{display:flex;gap:6px;margin-top:14px}
   .ocard{flex:1;min-width:0;padding:7px 6px;text-align:left;line-height:1.25}
   .ocard b{display:block;font-size:13px} .ocard small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
   .ocard.on{border-color:var(--gold);background:#1b1a10;color:var(--gold2)}
-  #optDetail{margin-top:10px}
-  #optDetail table{width:100%;border-collapse:collapse;font-size:12px}
-  #optDetail th{text-align:left;font-weight:400;color:var(--muted);padding:3px 0}
-  #optDetail td{text-align:right;padding:3px 5px;white-space:nowrap;color:#aeb5c3}
-  #optDetail td.sel{background:#1b1a10;color:var(--text)}
-  #optDetail td.best{font-weight:700;color:var(--gold2)}
-  #optDetail thead td{font-size:11px;border-bottom:1px solid var(--line)}
-  #optDetail tbody tr{border-bottom:1px dashed #20283a}
+  #optDetail,#impDetail{margin-top:10px}
+  #optDetail table,#impDetail table{width:100%;border-collapse:collapse;font-size:12px}
+  #optDetail th,#impDetail th{text-align:left;font-weight:400;color:var(--muted);padding:3px 0}
+  #optDetail td,#impDetail td{text-align:right;padding:3px 5px;white-space:nowrap;color:#aeb5c3}
+  #optDetail td.sel,#impDetail td.sel{background:#1b1a10;color:var(--text)}
+  #optDetail td.best,#impDetail td.best{font-weight:700;color:var(--gold2)}
+  #optDetail thead td,#impDetail thead td{font-size:11px;border-bottom:1px solid var(--line)}
+  #optDetail tbody tr,#impDetail tbody tr{border-bottom:1px dashed #20283a}
   .owarn{margin:8px 0 0;padding:6px 9px;border:1px solid #5a4320;border-radius:6px;background:#1f180c;color:#e8c486;font-size:12px}
   .onames{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
   .oname{padding:2px 8px;font-size:12px}
   .oname.uniq{border-color:#4fae78;color:#9ff0bd}
   .dot.uniq{background:#6fe39d}
   .ochoice{margin:6px 0 0;font-size:12px;color:var(--mod)}
-  #optUse{width:100%;margin-top:14px;padding:9px;font-weight:600}
-  .stale #optCards,.stale #optDetail,.stale #optUse{opacity:.4;pointer-events:none}
+  #optUse,#impUse{width:100%;margin-top:14px;padding:9px;font-weight:600}
+  .stale #optCards,.stale #optDetail,.stale #optUse,.stale #impCards,.stale #impDetail,.stale #impUse{opacity:.4;pointer-events:none}
+  #opt[hidden],#imp[hidden]{display:none}
   @media (max-width:900px){
-    #opt{position:absolute;left:0;right:0;bottom:0;width:auto;height:55%;border-left:0;border-top:1px solid var(--gold);box-shadow:0 -8px 30px rgba(0,0,0,.6)}
+    #opt,#imp{position:absolute;left:0;right:0;bottom:0;width:auto;height:55%;border-left:0;border-top:1px solid var(--gold);box-shadow:0 -8px 30px rgba(0,0,0,.6)}
     body.opting #zoom,body.opting #mini{display:none}
   }
 </style>
@@ -268,12 +278,13 @@
     <button id="toggle">&#9776; Panel</button>
     <div id="zoom"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">&minus;</button></div>
     <div id="optLegend" hidden><b>Preview</b> your tree is unchanged until you press Use this tree<br><span class="dot" style="background:#e1bd6a"></span>in every option <span class="dot uniq"></span>only some <span class="ring" style="border-color:#ff6b5a"></span>Must <span class="ring" style="border-color:#5e9fff;border-style:dashed"></span>Want</div>
-    <button id="optOpen" type="button" title="Suggest trees from the notables you care about">&#10022; Optimise</button>
+    <div id="impLegend" class="olegend" hidden><b>Preview</b> compared with your open tree<br><span class="dot" style="background:#e1bd6a"></span>kept <span class="dot uniq"></span>added <span class="dot gone"></span>removed <span class="ring unl"></span>unlocked</div>
+    <div id="tools"><button id="optOpen" type="button" title="Build trees from the notables you care about">&#10022; Builder</button><button id="impOpen" type="button" disabled>&#8635; Optimise</button></div>
     <div id="toast"></div>
     <div id="loading">Loading atlas tree…</div>
   </main>
-  <aside id="opt" hidden aria-label="Optimiser">
-    <div class="ohead"><h2>Optimiser</h2><button id="optClose" type="button" title="Close and go back to editing the tree">✕ Close</button></div>
+  <aside id="opt" hidden aria-label="Builder">
+    <div class="ohead"><h2>Builder</h2><button id="optClose" type="button" title="Close and go back to editing the tree">✕ Close</button></div>
     <div class="obody">
       <h3>Your notables</h3>
       <p class="hint">Click notables or keystones on the tree: once for <b class="must">Must have</b>, again for <b class="want">Want</b>, a third time to clear.</p>
@@ -283,13 +294,29 @@
         <p class="hint" id="optFarmHint"></p>
         <div class="chips" id="optFarm"></div>
       </div>
-      <div class="orow"><label>Points <input id="optLimit" type="number" min="1" max="500" step="1"></label><button id="optRun" type="button" class="primary">Optimise</button></div>
+      <div class="orow"><label>Points <input id="optLimit" type="number" min="1" max="500" step="1"></label><button id="optRun" type="button" class="primary">Build</button></div>
       <div id="optMsg" role="status"></div>
       <div id="optResults" hidden>
         <div id="optAdjust"></div>
         <div id="optCards"></div>
         <div id="optDetail"></div>
         <button id="optUse" type="button" class="primary">Use this tree</button>
+      </div>
+    </div>
+  </aside>
+  <aside id="imp" hidden aria-label="Optimiser">
+    <div class="ohead"><h2>Optimiser</h2><button id="impClose" type="button" title="Close and go back to editing the tree">✕ Close</button></div>
+    <div class="obody">
+      <p class="hint" id="impIntro" style="margin-top:12px"></p>
+      <h3>Locked notables</h3>
+      <p class="hint">All are kept unless you unlock them. Click one on the tree to let Rework swap it out.</p>
+      <div id="impUnlocked"></div>
+      <details><summary id="impAllSum">Pick from a list</summary><div class="onames" id="impAll"></div></details>
+      <div id="impMsg" role="status"></div>
+      <div id="impResults" hidden>
+        <div id="impCards"></div>
+        <div id="impDetail"></div>
+        <button id="impUse" type="button" class="primary">Use this tree</button>
       </div>
     </div>
   </aside>
@@ -413,7 +440,7 @@ function deallocate(i) {
   afterChange();
 }
 function afterChange() {
-  optView = null; recomputeReach(); updateHover(); updateUI(); persist(); draw();
+  optView = null; impView = null; recomputeReach(); updateHover(); updateUI(); persist(); draw(); impSync();
 }
 function reset() { pushUndo(); alloc.clear(); alloc.add(START); choice.clear(); closeChoose(); afterChange(); }
 
@@ -565,7 +592,8 @@ function renderLoadouts() {
   $('draftBar').hidden = !!cur;
   if (!cur) {
     const blank = !used() && !draft.imported;
-    $('draftMsg').textContent = draft.optimised ? (draft.dirty ? 'Optimised tree with your changes. Not saved yet.' : 'Previewing an optimised tree. Not saved yet.')
+    $('draftMsg').textContent = draft.improved ? (draft.dirty ? 'Optimised tree with your changes. Not saved yet.' : 'Previewing an optimised tree. Not saved yet.')
+      : draft.optimised ? (draft.dirty ? 'Built tree with your changes. Not saved yet.' : 'Previewing a built tree. Not saved yet.')
       : draft.imported ? (draft.dirty ? 'Imported layout with your changes. Not saved yet.' : 'Previewing an imported layout. Not saved yet.')
       : (blank ? 'Blank tree. Save it to add it to your loadouts.' : 'This tree isn’t saved to your loadouts yet.');
     $('discard').hidden = blank;
@@ -1036,9 +1064,11 @@ function focusNode(i, minScale = .32) {
 let raf = 0;
 function draw() { if (!raf) raf = requestAnimationFrame(render); }
 
-const onScreen = () => optView ? optView.set : alloc;      // the tree being drawn
-const uniqueNow = i => !!optView && optResults.length > 1 && i !== START && !optResults.every(o => o.set.has(i));
-function nodeState(i) { return optView ? (optView.set.has(i) ? 2 : 0) : alloc.has(i) ? 2 : (previewPath.includes(i) ? 3 : (canAlloc.has(i) ? 1 : 0)); }
+const shownOpt = () => optView || impView;
+const onScreen = () => shownOpt() ? shownOpt().set : alloc;      // the tree being drawn
+const uniqueNow = i => i !== START && (impView ? impView.set.has(i) && !alloc.has(i) : !!optView && optResults.length > 1 && !optResults.every(o => o.set.has(i)));
+const goneNow = i => !!impView && alloc.has(i) && !impView.set.has(i);
+function nodeState(i) { return shownOpt() ? (shownOpt().set.has(i) ? 2 : 0) : alloc.has(i) ? 2 : (previewPath.includes(i) ? 3 : (canAlloc.has(i) ? 1 : 0)); }
 function frameKey(t, st) {
   switch (t) {
     case 'n': return ['PSSkillFrame', 'PSSkillFrameHighlighted', 'PSSkillFrameActive', 'PSSkillFrameHighlighted'][st];
@@ -1083,6 +1113,7 @@ function render(ts) {
   const vx0 = -view.x / view.s, vy0 = -view.y / view.s, vx1 = (W - view.x) / view.s, vy1 = (H - view.y) / view.s;
   const shown = onScreen();
   $('optLegend').hidden = !optView;
+  $('impLegend').hidden = !impView;
   const vis = i => { const n = N[i]; return n.x > vx0 - 200 && n.x < vx1 + 200 && n.y > vy0 - 200 && n.y < vy1 + 200; };
   const hair = Math.max(7, 1.4 / view.s);
   const pset = new Set(previewPath);
@@ -1104,7 +1135,8 @@ function render(ts) {
     const a = l[0], b = l[1], aa = shown.has(a), ab = shown.has(b);
     if (N[a].t === 'W' && N[b].t === 'W') return -1;     // gateway pair = teleport, never drawn as a line
     if (aa && ab) return (removeSet.has(a) || removeSet.has(b)) ? 4 : (uniqueNow(a) || uniqueNow(b)) ? 6 : 2;
-    if (optView) return 0;
+    if (impView && alloc.has(a) && alloc.has(b)) return 7;
+    if (shownOpt()) return 0;
     if ((pset.has(a) || pset.has(b)) && (pset.has(a) || aa) && (pset.has(b) || ab)) return 3;
     if (aa !== ab && (canAlloc.has(a) || canAlloc.has(b))) return 1;
     if (hover >= 0 && (a === hover || b === hover)) return 5;
@@ -1121,6 +1153,7 @@ function render(ts) {
   };
   sl(0, '#2b313d', hair); sl(1, '#5b6577', hair); sl(5, '#9aa4ba', hair * 1.2);
   sl(2, '#e1bd6a', hair * 1.25); sl(6, '#6fe39d', hair * 1.3); sl(3, '#6fd3ff', hair * 1.35); sl(4, '#ff5d5d', hair * 1.35);
+  if (impView) { ctx.setLineDash([45, 30]); ctx.lineCap = 'butt'; sl(7, '#ff6b5a', hair * 1.25); ctx.setLineDash([]); ctx.lineCap = 'round'; }
   ctx.globalAlpha = 1;
 
   /* start glow */
@@ -1142,16 +1175,24 @@ function render(ts) {
         if (n.ic) spr(st >= 2 ? img.skills : img.skillsOff, n.ic, n.x, n.y);
         spr(img.frame, FR[frameKey(t, st)], n.x, n.y);
       }
-      if (removeSet.has(i)) { ctx.fillStyle = 'rgba(255,60,60,.45)'; ctx.beginPath(); ctx.arc(n.x, n.y, fsz * .5, 0, 7); ctx.fill(); }
+      if (removeSet.has(i) || goneNow(i)) { ctx.fillStyle = 'rgba(255,60,60,.45)'; ctx.beginPath(); ctx.arc(n.x, n.y, fsz * .5, 0, 7); ctx.fill(); }
     }
   }
   ctx.globalAlpha = 1;
 
-  /* optimiser: green rings on nodes only some options use, coloured rings on your marks */
-  if (optView) {
+  /* builder and optimiser previews: green rings on what's different, coloured rings on your marks */
+  if (shownOpt()) {
     ctx.strokeStyle = 'rgba(111,227,157,.85)'; ctx.lineWidth = Math.max(8, 1.8 / view.s);
     for (const i of shown) { const n = N[i]; if (!vis(i) || !uniqueNow(i) || n.t === 'n') continue;
       ctx.beginPath(); ctx.arc(n.x, n.y, SIZE[n.t] * SC * .6, 0, 7); ctx.stroke(); }
+  }
+  if (impOpen) {
+    const unl = unlockedNow();
+    for (const i of alloc) { const n = N[i]; if (!vis(i) || n.t === 'n' || i === START || !(goneNow(i) || unl.has(i))) continue;
+      ctx.strokeStyle = unl.has(i) ? '#f0b248' : 'rgba(255,107,90,.9)'; ctx.setLineDash(unl.has(i) ? [34, 22] : []);
+      ctx.lineWidth = Math.max(unl.has(i) ? 14 : 8, (unl.has(i) ? 3 : 1.8) / view.s);
+      ctx.beginPath(); ctx.arc(n.x, n.y, Math.max(SIZE[n.t] * SC * .7, (unl.has(i) ? 7 : 0) / view.s), 0, 7); ctx.stroke(); }
+    ctx.setLineDash([]);
   }
   if (optOpen) {
     for (const [ids, color, dash] of [[plan.must, '#ff6b5a', []], [plan.want, '#5e9fff', [34, 22]]]) {
@@ -1254,7 +1295,7 @@ function pick(sx, sy) {
 }
 function updateHover() {
   previewPath = []; removeSet = new Set();
-  if (optOpen) return;
+  if (optOpen || impOpen) return;
   if (hover >= 0) {
     if (!alloc.has(hover) && N[hover].t !== 'M') previewPath = pathTo(hover) || [];
     else if (alloc.has(hover) && hover !== START) removeSet = removalSet(hover);
@@ -1262,7 +1303,7 @@ function updateHover() {
 }
 const tip = $('tip');
 function showTip(i, mx, my) {
-  const tree = onScreen(), picks = optView ? optView.ch : choice;
+  const tree = onScreen(), picks = shownOpt() ? shownOpt().ch : choice;
   const n = N[i]; let h = `<div class="nm ${n.t}">${esc(n.name || 'Atlas start')}</div><div class="kind">${KIND[n.t]}</div>`;
   if (n.vr) {
     n.st.forEach(s => h += `<div class="st">${esc(s)}</div>`);
@@ -1279,9 +1320,12 @@ function showTip(i, mx, my) {
     h += `<div class="act" style="color:#b9a6ff">${hl && hl.label === n.name ? 'Click to clear the highlight' : `Click to highlight all ${masteryTypes.get(n.name).length} ${esc(n.name)} clusters`}</div>`;
   }
   if (n.fl) h += `<div class="fl">${n.fl.map(esc).join('<br>')}</div>`;
-  if (optOpen && n.t !== 'M' && n.t !== 'S') {
+  if (impOpen && n.t !== 'M' && n.t !== 'S') {
+    if (alloc.has(i) && (n.t === 'N' || n.t === 'K')) h += `<div class="act">${unlockedIds().has(n.id) ? 'Unlocked · click to lock again' : 'Locked · click to let Rework swap it'}</div>`;
+    else h += '<div class="act mut">Close the optimiser to spend points by hand.</div>';
+  } else if (optOpen && n.t !== 'M' && n.t !== 'S') {
     if (n.t === 'N' || n.t === 'K') h += `<div class="act">${{'': 'Click to mark as Must have', must: 'Marked Must have · click for Want', want: 'Marked Want · click to clear'}[markOf(i)]}</div>`;
-    else h += '<div class="act mut">Mark notables and keystones. Close the optimiser to spend points by hand.</div>';
+    else h += '<div class="act mut">Mark notables and keystones. Close the builder to spend points by hand.</div>';
   } else if (n.t !== 'M' && n.t !== 'S') {
     if (alloc.has(i)) { const k = removeSet.size;
       h += `<div class="act bad">Click to remove${k > 1 ? ` (frees ${k} points – dependent nodes go too)` : ' (frees 1 point)'}${n.vr ? ' · or pick another effect' : ''}</div>`; }
@@ -1354,8 +1398,9 @@ function up(e) {
   const i = pick(e.offsetX, e.offsetY); if (i < 0 || N[i].t === 'S') return;
   hover = i;
   if (N[i].t === 'M') { hlMastery(N[i].name); if (e.pointerType !== 'touch') showTip(i, e.clientX, e.clientY); return; }
-  if (optOpen) {
-    if (N[i].t === 'N' || N[i].t === 'K') cycleMark(i); else toast('Mark notables and keystones. Close the optimiser to spend points by hand.');
+  if (impOpen) toggleLock(i);
+  else if (optOpen) {
+    if (N[i].t === 'N' || N[i].t === 'K') cycleMark(i); else toast('Mark notables and keystones. Close the builder to spend points by hand.');
   }
   else if (alloc.has(i)) { if (N[i].vr) openChoose(i, e.clientX, e.clientY); else deallocate(i); }
   else allocate(i, e);
@@ -1365,6 +1410,7 @@ cv.addEventListener('pointerup', up);
 cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); pinch = null; cv.classList.remove('drag'); });
 cv.addEventListener('pointerleave', () => { hover = -1; updateHover(); hideTip(); draw(); });
 cv.addEventListener('contextmenu', e => { e.preventDefault(); const i = pick(e.offsetX, e.offsetY); if (i < 0) return;
+  if (impOpen) { if (unlockedNow().has(i)) { toggleLock(i); hideTip(); } return; }
   if (optOpen) { if (markOf(i)) { setMark(i, ''); hideTip(); } return; }
   if (alloc.has(i) && i !== START) { deallocate(i); hideTip(); } });
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), e.offsetX, e.offsetY); hideTip(); }, {passive: false});
@@ -1397,6 +1443,7 @@ addEventListener('keydown', e => {
   if (dlg.open) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
   if (e.key === 'Escape' && optOpen && !hl && !typing) { openOpt(false); return; }
+  if (e.key === 'Escape' && impOpen && !hl && !typing) { openImp(false); return; }
   if (e.key === '/' && !typing) { e.preventDefault(); sEl.focus(); sEl.select(); }
   else if ((e.ctrlKey || e.metaKey) && !typing && /^[zy]$/i.test(e.key)) {
     e.preventDefault(); (e.key.toLowerCase() === 'y' || e.shiftKey) ? redo() : undo();
@@ -1859,7 +1906,78 @@ function makeOptimiser(N, adj, START, POP) {
     const marked = new Set([...req.must, ...req.want]);
     return prize.some(i => info[i].downside && !marked.has(i) && m.val[i] > 0);
   }
-  return {info, STATS, EMPHASIS, ORE_LOOT, ORE_BISMUTH, ORE, EXA, EAT, context, values, connect, search, totals, addedCost, downsidesRelevant, PICKABLE_EXTRA, idx};
+  /* ----- optimising a tree that already exists ----- */
+  const isPrize = i => N[i].t === 'N' || N[i].t === 'K';
+  const isFixed = i => isPrize(i) || N[i].t === 'W';          // notables, keystones and gateways
+  // what the open tree is evidently built around (unlocked notables don't count)
+  function readTree(set, unlocked) {
+    const count = new Map(), ore = [];
+    for (const i of set) {
+      const f = info[i];
+      if (!isPrize(i) || unlocked.has(i) || f.variants || !f.g || f.g === 'Keystone' || f.g === 'Altars') continue;
+      count.set(f.g, (count.get(f.g) || 0) + 1); if (f.g === ORE) ore.push(N[i].id);
+    }
+    // one stray notable doesn't make something a strategy; one altar notable does settle which altar
+    const mechs = [...count].filter(([g, n]) => g !== ORE && (g === EXA || g === EAT || n >= 2)).map(([g]) => g);
+    // ore taken only alongside Bismuth Infusion is there for the monsters
+    if (ore.some(id => !ORE_BISMUTH.includes(id)) || (!ore.includes(BISMUTH) && ore.length >= 2)) mechs.push(ORE);
+    return mechs;
+  }
+  /* the same notables on shorter routes; null if no shorter route was found */
+  function tighten(set) {
+    const keep = [...set].filter(i => i !== START && (isFixed(i) || info[i].g || N[i].vr));
+    const blocked = new Uint8Array(M);                        // a shorter route must not pick up anything new
+    for (let i = 0; i < M; i++) if (!set.has(i) && (isFixed(i) || N[i].vr)) blocked[i] = 1;
+    const found = [new Set(set)]; shrink(found[0], new Set([START, ...keep]));
+    for (const seed of [7, 11, 23]) { const t = connect(keep, blocked, null, 24, seed); if (t) found.push(t); }
+    const same = t => { let n = 0; for (const i of t) if (set.has(i)) n++; return n; };
+    found.sort((a, b) => a.size - b.size || same(b) - same(a));
+    return found[0].size < set.size ? found[0] : null;
+  }
+  /* kind 'upgrade' keeps every notable; 'rework' may trade away the unlocked ones. Same step()/result() shape as search() */
+  function improve(set, choice, kind, unlocked, budget, iterations = 1000) {
+    const open = kind === 'rework' ? unlocked : new Set();
+    const mechs = readTree(set, unlocked);
+    const m = values({must: [], want: [], mechs, altar: '', ore: false, bis: false, down: false}, 'popular');
+    const val = m.val, blocked = m.blocked, keep = new Set([START]);
+    for (const i of set) {
+      blocked[i] = 0;
+      if (i === START) continue;
+      if (open.has(i)) val[i] *= .5;                          // unlocked: worth keeping only if nothing clearly beats it
+      else if (isFixed(i)) { val[i] = 40; keep.add(i); }
+      else val[i] += info[i].g ? .5 : .02;                    // a node picked inside a cluster was picked on purpose
+    }
+    const budgeted = Math.max(budget, set.size - 1), R = rng(4321 + budgeted + (kind === 'rework' ? 99 : 0));
+    let cur = new Set(set); fill(cur, val, blocked, budgeted, R, 0);
+    let curS = score(cur, val), best = cur, bestS = curS, it = 0;
+    const before = score(set, val);
+    return {
+      step(slice = 100) {
+        for (let k = 0; k < slice && it < iterations; k++, it++) {
+          const next = new Set(cur);
+          ruin(next, val, keep, R);
+          fill(next, val, blocked, budgeted, R, .35);
+          const s = score(next, val), temp = .3 * (1 - it / iterations);
+          if (s > curS - temp * R()) { cur = next; curS = s; if (s > bestS) { best = next; bestS = s; } }
+          if (it % 200 === 199) { cur = best; curS = bestS; }
+        }
+        return it >= iterations;
+      },
+      result() {
+        const out = new Set(best);
+        trim2(out, val, keep);
+        fill(out, val, blocked, budgeted, R, 0);
+        const ch = new Map();
+        for (const i of out) if (N[i].vr) ch.set(i, set.has(i) ? (choice.get(i) ?? 0) : m.pickK[i]);
+        const added = [...out].filter(i => isPrize(i) && !set.has(i)), removed = [...set].filter(i => isPrize(i) && !out.has(i));
+        const gain = score(out, val) - before;
+        const worthwhile = added.length > 0 && gain >= .3 && (kind !== 'rework' || removed.length > 0);
+        return {set: out, ch, points: out.size - 1, gain, added, removed, worthwhile, mechs};
+      },
+    };
+  }
+
+  return {readTree, tighten, improve, info, STATS, EMPHASIS, ORE_LOOT, ORE_BISMUTH, ORE, EXA, EAT, context, values, connect, search, totals, addedCost, downsidesRelevant, PICKABLE_EXTRA, idx};
 }
 
 /* ---------- optimiser: panel ---------- */
@@ -1913,7 +2031,7 @@ function picksChanged() {
 const hasPicks = () => plan.must.length + plan.want.length + plan.mechs.length > 0;
 
 function openOpt(on) {
-  optOpen = on; $('opt').hidden = !on; $('optOpen').hidden = on; document.body.classList.toggle('opting', on);
+  optOpen = on; $('opt').hidden = !on; $('tools').hidden = on; document.body.classList.toggle('opting', on);
   if (on) { closeChoose(); closeName(); document.body.classList.remove('open'); optSync(); if (optResults && !optStale) optView = optResults[optSel]; renderOpt(); }
   else { optRunId++; optBusy = false; optView = null; $('optMsg').textContent = ''; }
   hideTip(); updateHover();
@@ -1955,9 +2073,9 @@ async function optimise() {
 }
 function useOption() {
   const o = optResults && !optStale && optResults[optSel]; if (!o) return;
-  if (!okToReplaceDraft('Open this optimised tree?')) return;
+  if (!okToReplaceDraft('Open this built tree?')) return;
   const carried = JSON.parse(JSON.stringify(plan));
-  want = null; draft = {name: `Optimised – ${OPT.EMPHASIS[o.emphasis].label}`, h: encTree(o.set, o.ch), imported: true, dirty: false, optimised: true}; cur = null;
+  want = null; draft = {name: `Built – ${OPT.EMPHASIS[o.emphasis].label}`, h: encTree(o.set, o.ch), imported: true, dirty: false, optimised: true}; cur = null;
   plans[''] = carried; writePlans(); planFor = null;
   openOpt(false); show(); fit(); toast('Opened as a preview – press Save to keep it');
 }
@@ -1965,7 +2083,7 @@ function useOption() {
 /* ---------- panel drawing ---------- */
 function renderOptButtons() {
   $('optRun').disabled = optBusy || !hasPicks();
-  $('optRun').textContent = optBusy ? 'Working…' : (optStale ? 'Optimise again' : 'Optimise');
+  $('optRun').textContent = optBusy ? 'Working…' : (optStale ? 'Build again' : 'Build');
 }
 function renderOpt() {
   if (!optOpen) return;
@@ -1986,7 +2104,7 @@ function renderOpt() {
   $('optResults').hidden = !R;
   if (!R) return;
   $('optResults').classList.toggle('stale', optStale);
-  if (optStale && !optBusy) $('optMsg').textContent = 'Your picks changed. Press “Optimise again” to update the options.';
+  if (optStale && !optBusy) $('optMsg').textContent = 'Your picks changed. Press “Build again” to update the options.';
   renderAdjust(); renderCards(); renderDetail();
 }
 function renderAdjust() {
@@ -2075,13 +2193,142 @@ $('optCards').addEventListener('click', e => {
 });
 $('optDetail').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) focusNode(+b.dataset.i); });
 
+/* ---------- optimise panel: improves the tree that is open ---------- */
+const IMP = {
+  tidy:    {label: 'Tighten', name: 'Tightened', blurb: 'The same notables on shorter paths, leaving points free. Small stats picked up along the old paths are given up.'},
+  upgrade: {label: 'Upgrade', name: 'Upgraded', blurb: 'Keeps every notable and spends free points and weaker small nodes on more of them. A suggestion based on what current farming trees take.'},
+  rework:  {label: 'Rework', name: 'Reworked', blurb: 'May also swap out notables you unlocked. The most opinionated option.'},
+};
+let impOpen = false, impView = null, impResults = [], impSel = 0, impRunId = 0, impSig = '', impBusy = false;
+const impUnlocks = new Map();                  // loadout key -> ids of notables Rework may swap (this visit only)
+const unlockedIds = () => { const k = cur || ''; if (!impUnlocks.has(k)) impUnlocks.set(k, new Set()); return impUnlocks.get(k); };
+const unlockedNow = () => new Set([...unlockedIds()].map(id => idToIdx.get(id)).filter(i => i !== undefined && alloc.has(i)));
+const myNotables = () => [...alloc].filter(i => N[i].t === 'N' || N[i].t === 'K').sort((a, b) => N[a].name.localeCompare(N[b].name));
+const impSignature = () => [enc(), limit, [...unlockedNow()].sort((a, b) => a - b).join('.')].join('|');
+
+function impSync() {                           // called whenever the open tree, limit or locks change
+  $('impOpen').disabled = used() === 0;
+  $('impOpen').title = used() === 0 ? 'Open a loadout or allocate some points first' : 'Suggest improvements to the open tree';
+  if (!impOpen) return;
+  if (impSignature() !== impSig) impRun(); else renderImp();
+}
+function openImp(on) {
+  impOpen = on; $('imp').hidden = !on; $('tools').hidden = on; document.body.classList.toggle('opting', on);
+  if (on) { closeChoose(); closeName(); document.body.classList.remove('open'); impSig = ''; impResults = []; impSel = 0; }
+  else { impRunId++; impBusy = false; impView = null; }
+  hideTip(); updateHover();
+  const w = W, h = H; resize();                // keep the same spot in the middle as the tree area changes size
+  view.x += (W - w) / 2; view.y += (H - h) / 2; draw();
+  if (on) impSync();
+}
+async function impRun() {
+  const run = ++impRunId, keep = impResults[impSel] ? impResults[impSel].kind : '';
+  impSig = impSignature(); impResults = []; impView = null; impSel = 0; impBusy = used() > 0;
+  const set = new Set(alloc), ch = new Map(choice), budget = Math.max(limit, used()), open = unlockedNow();
+  const found = [], say = t => { $('impMsg').textContent = t; renderImp(); };
+  const finish = r => { r.totals = OPT.totals(r.set, r.ch); found.push(r); };
+  if (!impBusy) { say('Open a loadout or allocate some points first.'); draw(); return; }
+  say('Looking for shorter paths…'); draw(); await pause(); if (run !== impRunId) return;
+  const short = OPT.tighten(set);
+  if (short) finish({kind: 'tidy', set: short, ch: new Map([...ch].filter(([i]) => short.has(i))), points: short.size - 1});
+  for (const kind of open.size ? ['upgrade', 'rework'] : ['upgrade']) {
+    say(kind === 'upgrade' ? 'Looking for upgrades…' : 'Trying swaps…'); await pause(); if (run !== impRunId) return;
+    const s = OPT.improve(set, ch, kind, open, budget);
+    while (!s.step(80)) { await pause(); if (run !== impRunId) return; }
+    const r = s.result();
+    if (r.worthwhile) finish(Object.assign(r, {kind}));
+  }
+  impBusy = false; impResults = found; impSel = Math.max(0, found.findIndex(o => o.kind === keep));
+  impView = found[impSel] || null;
+  const notes = [];
+  if (!found.length) notes.push('Nothing worth changing: no shorter route turned up, and no change looked worth what it would cost.');
+  if (!open.size) notes.push('Unlock a notable to also get a Rework option.');
+  else if (!found.some(o => o.kind === 'rework')) notes.push('No swap for your unlocked notables looked worth it.');
+  say(notes.join(' ')); draw();
+}
+function toggleLock(i) {
+  if (!alloc.has(i) || (N[i].t !== 'N' && N[i].t !== 'K')) { toast('Click a notable in your tree to unlock it. Close the optimiser to spend points by hand.'); return; }
+  const u = unlockedIds(); u.has(N[i].id) ? u.delete(N[i].id) : u.add(N[i].id);
+  impSync(); draw();
+}
+// small nodes gained and given up, counted by what they say
+function smallChanges(o) {
+  const count = new Map();
+  const add = (i, k, d) => { if (N[i].t !== 'n') return; const n = N[i], t = (n.vr ? (n.vr[k] || []) : n.st).join(', ') || n.name; count.set(t, (count.get(t) || 0) + d); };
+  for (const i of o.set) add(i, o.ch.get(i) ?? 0, 1);
+  for (const i of alloc) add(i, choice.get(i) ?? 0, -1);
+  const list = [...count].filter(c => c[1]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]) || a[0].localeCompare(b[0]));
+  return {gained: list.filter(c => c[1] > 0), lost: list.filter(c => c[1] < 0)};
+}
+function renderImp() {
+  if (!impOpen) return;
+  const mine = myNotables(), open = unlockedNow();
+  $('impIntro').innerHTML = used() ? `Starting from your open tree: ${used()} points, ${mine.length} notables and keystones. It stays as it is unless you use an option.` : '';
+  const row = i => `<button class="oname${open.has(i) ? ' unlocked' : ''}" data-i="${i}" title="${open.has(i) ? 'Lock again' : 'Unlock for Rework'}">${open.has(i) ? '&#128275; ' : ''}${esc(N[i].name)}</button>`;
+  $('impUnlocked').innerHTML = open.size ? `<div class="onames">${mine.filter(i => open.has(i)).map(row).join('')}</div><button class="olink" data-all="1">Lock all again</button>` : '';
+  $('impAllSum').textContent = `Pick from a list (${mine.length})`;
+  $('impAll').innerHTML = mine.map(row).join('');
+  const R = impResults;
+  $('impResults').hidden = !R.length;
+  if (!R.length) return;
+  $('impCards').innerHTML = R.map((o, k) => {
+    const free = Math.max(limit, used()) - o.points;
+    const change = o.kind === 'tidy' ? `frees ${used() - o.points} point${used() - o.points === 1 ? '' : 's'}`
+      : `+${o.added.length}${o.removed.length ? ` −${o.removed.length}` : ''} notable${o.added.length + o.removed.length === 1 ? '' : 's'}`;
+    return `<button class="ocard${k === impSel ? ' on' : ''}" data-k="${k}"><b>${IMP[o.kind].label}</b><small>${o.points} pts${free && o.kind !== 'tidy' ? ` · ${free} free` : ''}<br>${change}</small></button>`;
+  }).join('');
+  const o = R[impSel], now = OPT.totals(alloc, choice);
+  const td = (v, base, j) => `<td class="${j === impSel ? 'sel' : ''}${v > base ? ' up' : v < base ? ' down' : ''}">${v ? '+' + v + '%' : '–'}</td>`;
+  const rows = OPT.STATS.filter(([k]) => now[k] || R.some(x => x.totals[k])).map(([k, label]) =>
+    `<tr><th>${label}</th><td>${now[k] ? '+' + now[k] + '%' : '–'}</td>${R.map((x, j) => td(x.totals[k], now[k], j)).join('')}</tr>`).join('');
+  let h = `<p class="hint">${IMP[o.kind].blurb}</p>` +
+    `<table><thead><tr><th></th><td>Now</td>${R.map((x, j) => `<td class="${j === impSel ? 'sel' : ''}">${IMP[x.kind].label}</td>`).join('')}</tr></thead><tbody>` +
+    `<tr><th>Points used</th><td>${used()}</td>${R.map((x, j) => `<td class="${j === impSel ? 'sel' : ''}">${x.points}</td>`).join('')}</tr>${rows}</tbody></table>` +
+    '<p class="hint small">Totals add up the numbers on the nodes. Other effects aren’t counted.</p>';
+  const chips = (list, cls) => `<div class="onames">${list.sort((a, b) => N[a].name.localeCompare(N[b].name)).map(i => `<button class="oname ${cls}" data-i="${i}">${esc(N[i].name)}</button>`).join('')}</div>`;
+  if (o.kind !== 'tidy') {
+    h += `<h4>Notables added (${o.added.length})</h4>${chips([...o.added], 'uniq')}`;
+    if (o.removed.length) h += `<h4>Notables removed (${o.removed.length})</h4>${chips([...o.removed], 'gone')}`;
+  } else h += '<h4>Every notable is kept</h4>';
+  const s = smallChanges(o);
+  const lines = (list, cls) => list.map(([t, d]) => `<li class="${cls}"><b>${d > 0 ? '+' : '−'}${Math.abs(d)}</b> ${esc(t)}</li>`).join('');
+  if (s.gained.length || s.lost.length) h += `<h4>Small nodes</h4><ul class="osmall">${lines(s.lost, 'gone')}${lines(s.gained, 'uniq')}</ul>`;
+  const choose = [...o.set].filter(i => N[i].vr && !alloc.has(i));
+  if (choose.length) h += `<details open><summary>Effect choices to check (${choose.length})</summary>${choose.map(i => `<p class="ochoice"><button class="oname" data-i="${i}">${esc(N[i].name)}</button> ${esc(N[i].vr[o.ch.get(i) ?? 0].join(', '))}</p>`).join('')}</details>`;
+  $('impDetail').innerHTML = h;
+}
+function useImproved() {
+  const o = impResults[impSel]; if (!o || impBusy) return;
+  const key = cur || '', base = (cur && find(cur) ? find(cur).name : draft.name || 'My tree').replace(/ – (Tightened|Upgraded|Reworked)$/, '');
+  const h = encTree(o.set, o.ch), name = cleanName(`${base.slice(0, 46)} – ${IMP[o.kind].name}`);
+  if (!okToReplaceDraft('Open this optimised tree?')) return;
+  if (key && plans[key]) { plans[''] = JSON.parse(JSON.stringify(plans[key])); writePlans(); } else if (key) dropDraftPlan();
+  openImp(false);
+  want = null; draft = {name, h, imported: true, dirty: false, improved: true}; cur = null; planFor = null;
+  show(); fit(); toast('Opened as a preview – press Save to keep it');
+}
+$('impOpen').onclick = () => openImp(true);
+$('impClose').onclick = () => openImp(false);
+$('impUse').onclick = useImproved;
+$('impUnlocked').addEventListener('click', e => {
+  if (e.target.closest('[data-all]')) { unlockedIds().clear(); impSync(); draw(); return; }
+  const b = e.target.closest('[data-i]'); if (b) toggleLock(+b.dataset.i);
+});
+$('impAll').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) toggleLock(+b.dataset.i); });
+$('impCards').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]'); if (!b || impBusy) return;
+  impSel = +b.dataset.k; impView = impResults[impSel]; renderImp(); draw();
+});
+$('impDetail').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) focusNode(+b.dataset.i); });
+$('limit').addEventListener('change', impSync);
+
 /* ---------- boot ---------- */
 addEventListener('resize', resize);
 loadStore();
 // a reload while a folder file was open carries that tree in the address: it isn't a shared link
 if (!(want && canon(location.hash.slice(1)) === canon(want.tree))) openHash(location.hash.slice(1));
 { const l = cur && find(cur); dec(l ? l.h : draft.h); }
-recomputeReach(); buildChips(); updateUI(); renderLoadouts(); optSync();
+recomputeReach(); buildChips(); updateUI(); renderLoadouts(); optSync(); impSync();
 resize(); persist();
 restoreFolder();
 })();
