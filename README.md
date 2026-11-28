@@ -33,7 +33,7 @@ Or run it from your own computer:
 4. Use the **Adjust** choices (such as altars or ore) to re-run. Only the relevant ones appear.
 5. Press **Use this tree** to open an option as a preview, then **Save** or **Discard** it.
 
-Suggestions are weighted by which notables appeared in 44 farming trees collected on 28 November 2026, early in
+Suggestions are weighted by which notables appeared in 44 farming trees in the [tree library](library) (latest added 28 November 2026), early in
 the 3.30 league. It doesn't judge profit, so check the result before using it. Where a node offers a choice of
 effects, check the ones listed under **Effect choices to check**. Stat totals only add up numbers written on
 nodes. Marked notables and Adjust choices are remembered in your browser but aren't included in exported files.
