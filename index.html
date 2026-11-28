@@ -158,6 +158,16 @@
   .oname.gone{border-color:#a8574c;color:#ffb3a6} .oname.unlocked{border-color:#c9953a;border-style:dashed;color:#f3d08c}
   .dot.gone{background:#ff6b5a} .ring.unl{border-color:#f0b248;border-style:dashed}
   #impDetail td.up,#impDetail td.sel.up{color:#8ee9b0} #impDetail td.down,#impDetail td.sel.down{color:#ff9d8f}
+  .obody h3 small{font-weight:400;text-transform:none;letter-spacing:0;opacity:.7}
+  .rline{display:flex;flex-wrap:wrap;align-items:center;gap:6px 4px;min-height:28px}
+  .rchip{display:inline-flex;align-items:center;gap:5px;padding:3px 4px 3px 7px;font-size:12px;background:#1b1a10;border:1px solid var(--gold);border-radius:999px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+  .rchip i{font-style:normal;font-size:10px;letter-spacing:-3px;color:var(--muted)}
+  .rchip button{padding:0 4px;font-size:11px;line-height:1.4;background:none;border:0;color:var(--muted)}
+  .rchip.dragging{position:relative;z-index:3;opacity:.85;cursor:grabbing}
+  .rchip.before{box-shadow:-5px 0 0 -1px var(--gold2)} .rchip.after{box-shadow:5px 0 0 -1px var(--gold2)}
+  .rsign{padding:0 6px;font-weight:700;line-height:1.5;color:var(--gold2);background:none;border-color:transparent}
+  .rank details{margin-top:6px} .rclear{margin-top:6px}
+  #optDetail tr.ranked th,#impDetail tr.ranked th{color:var(--gold2)}
   .osmall{list-style:none;margin:0;padding:0;font-size:12px} .osmall li{padding:2px 0 2px 34px;text-indent:-34px} .osmall b{display:inline-block;width:34px;text-indent:0}
   .osmall li.uniq b{color:#8ee9b0} .osmall li.gone b{color:#ff9d8f}
   #imp summary{cursor:pointer;font-size:12px;color:var(--muted);margin-top:8px}
@@ -315,6 +325,7 @@
         <p class="hint" id="optFarmHint"></p>
         <div class="chips" id="optFarm"></div>
       </div>
+      <div class="rank"></div>
       <div class="orow"><label>Points <input id="optLimit" type="number" min="1" max="500" step="1"></label><button id="optRun" type="button" class="primary">Build</button></div>
       <div id="optMsg" role="status"></div>
       <div id="optResults" hidden>
@@ -333,6 +344,11 @@
       <p class="hint">All are kept unless you unlock them. Click one on the tree to let Rework swap it out.</p>
       <div id="impUnlocked"></div>
       <details><summary id="impAllSum">Pick from a list</summary><div class="onames" id="impAll"></div></details>
+      <div class="rank"></div>
+      <h3>New notables</h3>
+      <span class="oseg" id="impNew"></span>
+      <p class="hint" id="impNewHint" style="margin-top:6px"></p>
+      <details id="impSkip"><summary id="impSkipSum"></summary><div class="onames" id="impSkipList"></div></details>
       <div id="impMsg" role="status"></div>
       <div id="impResults" hidden>
         <div id="impCards"></div>
@@ -1639,10 +1655,60 @@ function makeOptimiser(N, adj, START, POP) {
     const v = n.vr[k] || [], base = n.st.filter(s => !s.startsWith('Select a type of content'));
     return base.length ? base.map(s => `${s}: ${v.join(', ')}`) : v;
   }
+  /* general stats the player can put in order of priority (STATS above, plus the kinds of content a map can have) */
+  const found = what => new RegExp(`(\\d+)% (?:Surpassing |increased )?[Cc]hance to ${what}`);
+  const known = key => STATS.find(s => s[0] === key);
+  const RANKABLE = [
+    ...['pack', 'magic', 'rare', 'maps', 'tier', 'mods', 'rarity', 'threads', 'gold'].map(known),
+    ['divination', 'Divination Cards', /(\d+)% increased Divination Cards found in your Maps/, '%'],
+    known('shrine'),
+    ['strongbox', 'Strongbox chance', found('contain a Strongbox'), '%'],
+    ['rogue', 'Rogue Exile chance', found('contain a Rogue Exile'), '%'],
+    ['essence', 'Imprisoned Monster chance', found('contain an Imprisoned Monster'), '%'],
+    ['spirit', 'Tormented Spirit chance', found('be haunted by a Tormented Spirit'), '%'],
+    ['flora', 'Sacred Flora chance', found('contain Sacred Flora'), '%'],
+    known('ore'),
+    ['mercenary', 'Mercenary chance', found('be inhabited by a Mercenary'), '%'],
+    ['anomaly', 'Atlas Anomaly chance', /(\d+)% increased chance for Atlas Anomalies to manifest/, '%'],
+    known('mirage'),
+    ['delirium', 'Delirium chance', found('contain a Mirror of Delirium'), '%'],
+    ['beyond', 'Demonic Evocator chance', found('contain a Demonic Evocator'), '%'],
+    ['wildwood', 'Wildwood chance', found('contain the Viridian Wildwood'), '%'],
+    ['sentinel', 'Buried Sentinel chance', found('contain a Buried Sentinel'), '%'],
+  ];
+  const EVERY = [...STATS, ...RANKABLE.filter(s => !STATS.includes(s))];
   function totals(set, ch) {
-    const t = {}; STATS.forEach(s => t[s[0]] = 0);
-    for (const i of set) for (const line of lines(i, ch.get(i) ?? 0)) for (const [key, , re] of STATS) { const m = re.exec(line); if (m) t[key] += +m[1]; }
+    const t = {}; EVERY.forEach(s => t[s[0]] = 0);
+    for (const i of set) for (const line of lines(i, ch.get(i) ?? 0)) for (const [key, , re] of EVERY) { const m = re.exec(line); if (m) t[key] += +m[1]; }
     return t;
+  }
+  // how much one typical small node gives of each stat, so different stats can be compared node for node
+  const PER = {};
+  for (const [key, , re] of RANKABLE) {
+    let sum = 0, n = 0;
+    N.forEach(x => { if (x.t === 'n') for (const l of x.st) { const m = re.exec(l); if (m) { sum += +m[1]; n++; } } });
+    PER[key] = n ? sum / n : 10;
+  }
+  // ranking one of these is also a way of saying you want that mechanic
+  const RANK_MECH = {magic: 'Magic Monsters', rare: 'Rare Monsters', maps: 'Maps', gold: 'Gold', threads: 'Threads', divination: 'Divination Cards',
+    shrine: 'Shrines', strongbox: 'Strongboxes', rogue: 'Rogue Exiles', essence: 'Essence', spirit: 'Torment', flora: 'Sacred Flora', ore: ORE,
+    mercenary: 'Mercenaries', anomaly: 'Atlas Anomalies', mirage: 'Mirage', delirium: 'Delirium', beyond: 'Beyond', wildwood: 'Viridian Wildwood', sentinel: 'Sentinels'};
+  // may the priority list make a case for this notable? Not if it belongs to a mechanic nothing else has brought in
+  function eligible(i, c, w) {
+    const f = info[i]; if (f.variants) return false;
+    return !f.g || !!tier(f.g, c) || Object.keys(w).some(k => RANK_MECH[k] === f.g);
+  }
+  // rank: [{k, eq}] best first; eq = counts the same as the one before it. Each step down counts for about two thirds
+  function weights(rank) {
+    const w = {}; let level = 0;
+    (rank || []).forEach((r, j) => { if (j && !r.eq) level++; w[r.k] = Math.pow(.68, level); });
+    return w;
+  }
+  // what a node gives the ranked stats, in "typical small nodes" (never more than 3 per stat, so one big number can't swamp it)
+  function units(i, w, k) {
+    let u = 0;
+    for (const line of lines(i, k)) for (const [key, , re] of RANKABLE) { if (!w[key]) continue; const m = re.exec(line); if (m) u += w[key] * Math.min(3, +m[1] / PER[key]); }
+    return u;
   }
   const statKeys = N.map((n, i) => { const keys = new Set(); (n.vr ? [...n.st, ...n.vr.flat()] : n.st).forEach(l => STATS.forEach(([k, , re]) => { if (re.test(l)) keys.add(k); })); return keys; });
 
@@ -1703,12 +1769,14 @@ function makeOptimiser(N, adj, START, POP) {
     monsters: {label: 'More monsters', blurb: 'Leans towards pack size and magic and rare monsters', stats: ['pack', 'magic', 'rare']},
     loot:     {label: 'More loot', blurb: 'Leans towards rarity, maps and Threads', stats: ['rarity', 'maps', 'threads', 'gold']},
     mods:     {label: 'Tougher maps', blurb: 'Leans towards map modifier effect and map tiers', stats: ['mods', 'tier']},
+    mine:     {label: 'Balanced', blurb: 'Weighs your priority stats alongside what current farming trees take', stats: [], lean: {small: .25, big: .35, keep: 1}},
+    strong:   {label: 'Priorities first', blurb: 'Chases your priority stats, even at the cost of popular notables', stats: [], lean: {small: .6, big: .6, keep: .45}},
   };
   function values(req, emphasis) {
     const c = context(req), val = new Float64Array(N.length), pickK = new Int8Array(N.length), blocked = new Uint8Array(N.length);
     const must = new Set(req.must), want = new Set(req.want);
-    const extra = new Set([...(c.oreOn ? ORE_LOOT : []), ...(c.bisOn ? ORE_BISMUTH : [])].map(id => idx.get(id)).filter(i => i !== undefined));
-    const stats = EMPHASIS[emphasis].stats;
+    const extra = new Set((req.only ? [] : [...(c.oreOn ? ORE_LOOT : []), ...(c.bisOn ? ORE_BISMUTH : [])]).map(id => idx.get(id)).filter(i => i !== undefined));
+    const stats = EMPHASIS[emphasis].stats, w = weights(req.rank), lean = EMPHASIS[emphasis].lean;
     N.forEach((n, i) => {
       if (n.t === 'M' || i === START) return;
       const f = info[i], marked = must.has(i) || want.has(i);
@@ -1729,6 +1797,12 @@ function makeOptimiser(N, adj, START, POP) {
         } else v = t === 'sel' ? .22 : t === 'gen' ? .1 : t === 'alt' ? .15 : t === 'occ' ? .04 : 0;
         if (v > 0 && stats.some(s => statKeys[i].has(s))) v += .12;
       }
+      if (lean && !blocked[i]) {                 // the player's priority list
+        const u = units(i, w, pickK[i]);
+        if (n.t === 'n') v += lean.small * u;
+        else if (!extra.has(i)) v = v * lean.keep + (v > 0 || eligible(i, c, w) ? lean.big * u : 0);
+      }
+      if (req.only && !marked && (n.t === 'N' || n.t === 'K')) { blocked[i] = 1; v = 0; }
       if (want.has(i)) v = 12;
       if (must.has(i)) v = 40;
       val[i] = v;
@@ -1980,9 +2054,16 @@ function makeOptimiser(N, adj, START, POP) {
     if (ore.some(id => !ORE_BISMUTH.includes(id)) || (!ore.includes(BISMUTH) && ore.length >= 2)) mechs.push(ORE);
     return mechs;
   }
-  /* the same notables on shorter routes; null if no shorter route was found */
-  function tighten(set) {
-    const keep = [...set].filter(i => i !== START && (isFixed(i) || info[i].g || N[i].vr));
+  /* notables the tree goes right past without taking: one point away, or in a cluster whose small nodes it uses */
+  const clusters = new Set(N.filter(n => n.t === 'M').map(n => n.g));
+  function skipped(set) {
+    const used = new Set(); for (const i of set) if (N[i].t === 'n' && clusters.has(N[i].g)) used.add(N[i].g);
+    return prize.filter(i => !set.has(i) && (used.has(N[i].g) || nb[i].some(j => j !== START && set.has(j))));
+  }
+  /* the same notables on shorter routes; null if no shorter route was found. Nodes giving a ranked stat are kept too */
+  function tighten(set, rank) {
+    const w = weights(rank);
+    const keep = [...set].filter(i => i !== START && (isFixed(i) || info[i].g || N[i].vr || units(i, w, 0) > 0));
     const blocked = new Uint8Array(M);                        // a shorter route must not pick up anything new
     for (let i = 0; i < M; i++) if (!set.has(i) && (isFixed(i) || N[i].vr)) blocked[i] = 1;
     const found = [new Set(set)]; shrink(found[0], new Set([START, ...keep]));
@@ -1991,8 +2072,9 @@ function makeOptimiser(N, adj, START, POP) {
     found.sort((a, b) => a.size - b.size || same(b) - same(a));
     return found[0].size < set.size ? found[0] : null;
   }
-  /* kind 'upgrade' keeps every notable; 'rework' may trade away the unlocked ones. Same step()/result() shape as search() */
-  function improve(set, choice, kind, unlocked, budget, iterations = 1000) {
+  /* kind 'upgrade' keeps every notable; 'rework' may trade away the unlocked ones; 'boost' adds no notables and moves
+     small nodes towards the ranked stats. opts: {rank, refuse: notables never to add}. Same step()/result() shape as search() */
+  function improve(set, choice, kind, unlocked, budget, iterations = 1000, opts = {}) {
     const open = kind === 'rework' ? unlocked : new Set();
     const mechs = readTree(set, unlocked);
     const m = values({must: [], want: [], mechs, altar: '', ore: false, bis: false, down: false}, 'popular');
@@ -2004,6 +2086,14 @@ function makeOptimiser(N, adj, START, POP) {
       else if (isFixed(i)) { val[i] = 40; keep.add(i); }
       else val[i] += info[i].g ? .5 : .02;                    // a node picked inside a cluster was picked on purpose
     }
+    const w = weights(opts.rank), choiceOf = i => set.has(i) ? (choice.get(i) ?? 0) : m.pickK[i];
+    if (kind === 'boost') for (let i = 0; i < M; i++) if (!set.has(i) && N[i].t === 'n') val[i] = 0;   // new points only go to ranked stats
+    if ((opts.rank || []).length) for (let i = 0; i < M; i++) {
+      if (N[i].t === 'n') val[i] += .45 * units(i, w, choiceOf(i));
+      else if (isPrize(i) && !set.has(i) && !blocked[i] && (val[i] > 0 || eligible(i, m.c, w))) val[i] += .35 * units(i, w, choiceOf(i));
+    }
+    for (const i of prize) if (!set.has(i) && (kind === 'boost' || (opts.refuse && opts.refuse.has(i)))) { blocked[i] = 1; val[i] = 0; }
+    const ranked = t => { let u = 0; for (const i of t) if (i !== START) u += units(i, w, choiceOf(i)); return u; };
     const budgeted = Math.max(budget, set.size - 1), R = rng(4321 + budgeted + (kind === 'rework' ? 99 : 0));
     let cur = new Set(set); fill(cur, val, blocked, budgeted, R, 0);
     let curS = score(cur, val), best = cur, bestS = curS, it = 0;
@@ -2028,19 +2118,21 @@ function makeOptimiser(N, adj, START, POP) {
         for (const i of out) if (N[i].vr) ch.set(i, set.has(i) ? (choice.get(i) ?? 0) : m.pickK[i]);
         const added = [...out].filter(i => isPrize(i) && !set.has(i)), removed = [...set].filter(i => isPrize(i) && !out.has(i));
         const gain = score(out, val) - before;
-        const worthwhile = added.length > 0 && gain >= .3 && (kind !== 'rework' || removed.length > 0);
-        return {set: out, ch, points: out.size - 1, gain, added, removed, worthwhile, mechs};
+        const better = kind === 'boost' ? ranked(out) - ranked(set) : 0;      // worth showing: at least a small node's worth
+        const worthwhile = kind === 'boost' ? !added.length && !removed.length && better >= .9
+          : added.length > 0 && gain >= .3 && (kind !== 'rework' || removed.length > 0);
+        return {set: out, ch, points: out.size - 1, gain, better, added, removed, worthwhile, mechs};
       },
     };
   }
 
-  return {readTree, tighten, improve, info, STATS, EMPHASIS, ORE_LOOT, ORE_BISMUTH, ORE, EXA, EAT, context, values, connect, search, totals, addedCost, downsidesRelevant, PICKABLE_EXTRA, idx};
+  return {readTree, tighten, improve, skipped, weights, units, RANKABLE, info, STATS, EMPHASIS, ORE_LOOT, ORE_BISMUTH, ORE, EXA, EAT, context, values, connect, search, totals, addedCost, downsidesRelevant, PICKABLE_EXTRA, idx};
 }
 
 /* ---------- optimiser: panel ---------- */
 const OPT = makeOptimiser(N, adj, START, OPT_POP);
 const PLANS = LS2 + '-opt';
-const blankPlan = () => ({must: [], want: [], mechs: [], altar: '', ore: null, bis: false, down: false});
+const blankPlan = () => ({must: [], want: [], mechs: [], altar: '', ore: null, bis: false, down: false, only: false});
 let plans = {};
 try { plans = JSON.parse(localStorage.getItem(PLANS)) || {}; } catch (e) {}
 let optOpen = false, plan = blankPlan(), planFor = null;
@@ -2071,7 +2163,7 @@ function optSync() {                           // follow whichever loadout is op
 function clearResults() { optRunId++; optBusy = false; optResults = null; optView = null; optSel = 0; optStale = false; $('optMsg').textContent = ''; }
 
 const marksOf = () => ({must: plan.must.map(id => idToIdx.get(id)), want: plan.want.map(id => idToIdx.get(id))});
-const request = () => Object.assign(marksOf(), {mechs: plan.mechs, altar: plan.altar, ore: plan.ore, bis: plan.bis, down: plan.down});
+const request = () => Object.assign(marksOf(), {mechs: plan.mechs, altar: plan.altar, ore: plan.ore, bis: plan.bis, down: plan.down, only: plan.only, rank});
 const markOf = i => plan.must.includes(N[i].id) ? 'must' : plan.want.includes(N[i].id) ? 'want' : '';
 function setMark(i, kind) {
   const id = N[i].id;
@@ -2085,7 +2177,87 @@ function picksChanged() {
   if (optResults || optBusy) { optRunId++; optBusy = false; optView = null; optStale = !!optResults; $('optMsg').textContent = ''; }
   renderOpt(); draw();
 }
-const hasPicks = () => plan.must.length + plan.want.length + plan.mechs.length > 0;
+const hasPicks = () => plan.must.length + plan.want.length + plan.mechs.length + rank.length > 0;
+
+/* ---------- stat priorities: one ordered list, used by both Builder and Optimise ---------- */
+const RANKS = LS2 + '-rank';
+const statInfo = k => OPT.RANKABLE.find(s => s[0] === k);
+function readRank(text) {
+  try { const seen = new Set(); return listOf(JSON.parse(text)).filter(r => r && statInfo(r.k) && !seen.has(r.k) && seen.add(r.k)).map((r, j) => ({k: r.k, eq: j > 0 && !!r.eq})); }
+  catch (e) { return []; }
+}
+let rank = readRank((() => { try { return localStorage.getItem(RANKS); } catch (e) { return null; } })() || '[]');
+function setRank(next) {
+  rank = next.map((r, j) => ({k: r.k, eq: j > 0 && !!r.eq}));
+  try { localStorage.setItem(RANKS, JSON.stringify(rank)); } catch (e) {}
+  renderRanks();
+  if (optResults || optBusy) { optRunId++; optBusy = false; optView = null; optStale = !!optResults; $('optMsg').textContent = ''; }
+  if (optOpen) { renderOpt(); draw(); }          // Builder results are out of date, even if the panel is closed
+  if (impOpen) impSync();
+}
+// moving a stat leaves the > and = signs where they are
+function moveStat(from, to) {
+  if (to < 0 || to >= rank.length || from === to) return;
+  const keys = rank.map(r => r.k); keys.splice(to, 0, keys.splice(from, 1)[0]);
+  setRank(keys.map((k, j) => ({k, eq: rank[j].eq})));
+}
+function renderRanks() {
+  document.querySelectorAll('.rank').forEach(box => {
+    const used = new Set(rank.map(r => r.k)), held = document.activeElement && box.contains(document.activeElement) ? document.activeElement.closest('[data-k]') : null;
+    box.querySelector('.rline').innerHTML = rank.map((r, j) =>
+      (j ? `<button type="button" class="rsign" data-sign="${j}" title="${r.eq ? 'These count the same. Press to rank the left one higher' : 'The left one counts more. Press to make them equal'}">${r.eq ? '=' : '&gt;'}</button>` : '') +
+      `<span class="rchip" tabindex="0" data-k="${r.k}" data-j="${j}" title="Drag to reorder (or use the arrow keys)"><i aria-hidden="true">&#8942;&#8942;</i>${esc(statInfo(r.k)[1])}<button type="button" data-drop="${j}" aria-label="Remove ${esc(statInfo(r.k)[1])}">&#10005;</button></span>`).join('')
+      || '<span class="hint">Nothing ranked.</span>';
+    box.querySelector('summary').textContent = `+ Add a stat${rank.length ? '' : ' to rank'}`;
+    box.querySelector('.rtray').innerHTML = OPT.RANKABLE.filter(s => !used.has(s[0])).map(s => `<button type="button" class="chip" data-add="${s[0]}">${esc(s[1])}</button>`).join('');
+    box.querySelector('.rclear').hidden = rank.length < 2;
+    if (held) { const again = box.querySelector(`[data-k="${held.dataset.k}"]`); if (again) again.focus(); }
+  });
+}
+function bindRank(box) {
+  box.innerHTML = '<h3>Stat priorities <small>optional</small></h3><p class="hint">Rank the general stats you care about, best first. Drag to reorder, and press &gt; to make two equal.</p>' +
+    '<div class="rline"></div><details><summary></summary><div class="chips rtray"></div></details><button type="button" class="olink rclear">Clear priorities</button>';
+  box.addEventListener('click', e => {
+    const add = e.target.closest('[data-add]'), drop = e.target.closest('[data-drop]'), sign = e.target.closest('[data-sign]');
+    if (add) setRank([...rank, {k: add.dataset.add, eq: false}]);
+    else if (drop) { const j = +drop.dataset.drop, next = rank.map(r => ({...r})); next.splice(j, 1); setRank(next); }
+    else if (sign) setRank(rank.map((r, j) => j === +sign.dataset.sign ? {k: r.k, eq: !r.eq} : r));
+    else if (e.target.closest('.rclear')) setRank([]);
+  });
+  box.addEventListener('keydown', e => {
+    const chip = e.target.closest('.rchip'); if (!chip || e.target !== chip) return;
+    const d = {ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1}[e.key];
+    if (d) { e.preventDefault(); moveStat(+chip.dataset.j, +chip.dataset.j + d); }
+  });
+  box.addEventListener('pointerdown', e => {     // drag a stat onto another to take its place
+    const chip = e.target.closest('.rchip'); if (!chip || e.target.closest('button') || e.button > 0) return;
+    e.preventDefault(); chip.focus();
+    const from = +chip.dataset.j, x0 = e.clientX, y0 = e.clientY; let to = from, moving = false;
+    const chips = () => [...box.querySelectorAll('.rchip')];
+    const clear = () => chips().forEach(c => c.classList.remove('before', 'after'));
+    const move = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (!moving && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      moving = true; chip.classList.add('dragging'); chip.style.transform = `translate(${ev.clientX - x0}px,${ev.clientY - y0}px)`;
+      // the nearest other chip decides where it lands
+      let best = null, bd = 60;
+      for (const c of chips()) { if (c === chip) continue; const r = c.getBoundingClientRect();
+        const d = Math.hypot(Math.max(r.left - ev.clientX, 0, ev.clientX - r.right), Math.max(r.top - ev.clientY, 0, ev.clientY - r.bottom)); if (d < bd) { bd = d; best = c; } }
+      clear(); to = from;
+      if (best) { to = +best.dataset.j; best.classList.add(to < from ? 'before' : 'after'); }
+    };
+    const up = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      chip.classList.remove('dragging'); chip.style.transform = ''; clear();
+      if (moving && ev.type === 'pointerup') moveStat(from, to);
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  });
+}
+// ranked stats first (in their order), then the rest of the usual table
+const statRows = () => [...rank.map(r => statInfo(r.k)), ...OPT.STATS.filter(s => !rank.some(r => r.k === s[0]))];
+const rankClass = k => rank.some(r => r.k === k) ? ' class="ranked"' : '';
 
 function openOpt(on) {
   optOpen = on; $('opt').hidden = !on; $('tools').hidden = on; document.body.classList.toggle('opting', on);
@@ -2101,10 +2273,10 @@ const pause = () => new Promise(r => setTimeout(r, 0));
 const overlap = (a, b) => { let n = 0; for (const i of a) if (b.has(i)) n++; return n / Math.max(a.size, b.size); };
 async function optimise() {
   if (!hasPicks()) return;
-  const run = ++optRunId, req = request(), budget = limit, keepSel = optResults ? optResults[optSel].emphasis : 'popular';
+  const run = ++optRunId, req = request(), budget = limit, keepSel = optResults ? optResults[optSel].emphasis : '';
   optBusy = true; optView = null; optStale = !!optResults; draw();
   const found = []; let error = '';
-  for (const emphasis of ['popular', 'monsters', 'loot', 'mods']) {
+  for (const emphasis of rank.length ? ['mine', 'strong', 'popular'] : ['popular', 'monsters', 'loot', 'mods']) {
     if (found.length === 3) break;
     $('optMsg').textContent = `Building option ${found.length + 1} of 3…`; renderOptButtons(); await pause();
     if (run !== optRunId) return;
@@ -2169,11 +2341,14 @@ function renderAdjust() {
   const pts = n => n === null || n === undefined ? '' : `<small>+${n} point${n === 1 ? '' : 's'}</small>`;
   const toggle = (key, on, label, extra, tip) =>
     `<label class="otog" title="${esc(tip)}"><input type="checkbox" data-k="${key}"${on ? ' checked' : ''}><span>${label}</span>${extra}</label>`;
+  if (rank.length || plan.only) rows.push(toggle('only', plan.only, 'Only my marked notables', '', 'Adds no other notables or keystones, so spare points go to small nodes.'));
+  if (!plan.only) {
   if (!c.altarPicked) rows.push(`<div class="otog" title="Eldritch altars. None of the trees studied took both kinds."><span>Altars</span><span class="oseg">` +
     [['', 'None'], ['exarch', 'Exarch'], ['eater', 'Eater']].map(([v, l]) => `<button data-altar="${v}" class="${plan.altar === v ? 'on' : ''}">${l}</button>`).join('') + '</span></div>');
   if (!c.orePicked) rows.push(toggle('ore', c.oreOn, 'Ore for loot', pts(cost.ore), 'Lost Shipment and Starfall Crater chances. Worth it if you are happy to stop at ore deposits.'));
   if (c.bisShown) rows.push(toggle('bis', c.bisOn, 'Bismuth for monsters', pts(cost.bis), 'Bismuth ore adds modifiers to magic and rare monsters. It needs ore deposits, so the two deposit notables come with it.'));
   if (plan.down || OPT.downsidesRelevant(req)) rows.push(toggle('down', plan.down, 'Allow downsides', '', 'Lets suggestions include keystones and notables that make something harder or take something away.'));
+  }
   $('optAdjust').innerHTML = rows.length ? '<h3>Adjust</h3>' + rows.join('') : '';
 }
 const notablesIn = o => [...o.set].filter(i => N[i].t === 'N' || N[i].t === 'K');
@@ -2189,10 +2364,10 @@ function renderDetail() {
   const shared = i => R.every(x => x.set.has(i));
   const names = list => list.sort((a, b) => N[a].name.localeCompare(N[b].name))
     .map(i => `<button class="oname${R.length > 1 && !shared(i) ? ' uniq' : ''}" data-i="${i}">${esc(N[i].name)}</button>`).join('');
-  const short = {popular: 'Popular', monsters: 'Monsters', loot: 'Loot', mods: 'Tough'};
-  const rows = OPT.STATS.filter(([k]) => R.some(x => x.totals[k])).map(([k, label, , unit]) => {
+  const short = {popular: 'Popular', monsters: 'Monsters', loot: 'Loot', mods: 'Tough', mine: 'Balanced', strong: 'Priority'};
+  const rows = statRows().filter(([k]) => rank.some(r => r.k === k) || R.some(x => x.totals[k])).map(([k, label, , unit]) => {
     const best = Math.max(...R.map(x => x.totals[k])), same = R.every(x => x.totals[k] === best);
-    return `<tr><th>${label}</th>` + R.map((x, j) => `<td class="${j === optSel ? 'sel' : ''}${!same && x.totals[k] === best ? ' best' : ''}">${x.totals[k] ? '+' + x.totals[k] + unit : '–'}</td>`).join('') + '</tr>';
+    return `<tr${rankClass(k)}><th>${label}</th>` + R.map((x, j) => `<td class="${j === optSel ? 'sel' : ''}${!same && x.totals[k] === best ? ' best' : ''}">${x.totals[k] ? '+' + x.totals[k] + unit : '–'}</td>`).join('') + '</tr>';
   }).join('');
   let h = `<p class="hint">${OPT.EMPHASIS[o.emphasis].blurb}.</p>` +
     `<table><thead><tr><th></th>${R.map((x, j) => `<td class="${j === optSel ? 'sel' : ''}">${short[x.emphasis]}</td>`).join('')}</tr></thead><tbody>${rows}</tbody></table>` +
@@ -2252,8 +2427,9 @@ $('optDetail').addEventListener('click', e => { const b = e.target.closest('[dat
 
 /* ---------- optimise panel: improves the tree that is open ---------- */
 const IMP = {
+  boost:   {label: 'Boost', name: 'Boosted', blurb: 'Same notables, with small nodes and paths moved towards your priority stats. Anything you didn’t rank may go down.'},
   tidy:    {label: 'Tighten', name: 'Tightened', blurb: 'The same notables on shorter paths, leaving points free. Small stats picked up along the old paths are given up.'},
-  upgrade: {label: 'Upgrade', name: 'Upgraded', blurb: 'Keeps every notable and spends free points and weaker small nodes on more of them. A suggestion based on what current farming trees take.'},
+  upgrade: {label: 'Upgrade', name: 'Upgraded', blurb: 'Keeps every notable and spends free points and weaker small nodes on more of them. A suggestion based on what current farming trees take and your priorities.'},
   rework:  {label: 'Rework', name: 'Reworked', blurb: 'May also swap out notables you unlocked. The most opinionated option.'},
 };
 let impOpen = false, impView = null, impResults = [], impSel = 0, impRunId = 0, impSig = '', impBusy = false;
@@ -2261,7 +2437,21 @@ const impUnlocks = new Map();                  // loadout key -> ids of notables
 const unlockedIds = () => { const k = cur || ''; if (!impUnlocks.has(k)) impUnlocks.set(k, new Set()); return impUnlocks.get(k); };
 const unlockedNow = () => new Set([...unlockedIds()].map(id => idToIdx.get(id)).filter(i => i !== undefined && alloc.has(i)));
 const myNotables = () => [...alloc].filter(i => N[i].t === 'N' || N[i].t === 'K').sort((a, b) => N[a].name.localeCompare(N[b].name));
-const impSignature = () => [enc(), limit, [...unlockedNow()].sort((a, b) => a - b).join('.')].join('|');
+/* which new notables Upgrade and Rework may add: 'any', 'skip' (not ones the tree walks past) or 'none' */
+const impRules = new Map();                    // loadout (or unsaved draft) -> {mode: the player's choice or '', allow: ids let back in} (this visit only)
+const rules = () => { const k = cur || draft; if (!impRules.has(k)) impRules.set(k, {mode: '', allow: new Set()}); return impRules.get(k); };
+function defaultMode() {                       // a nearly full tree has passed notables by on purpose; one with hardly any is built that way
+  if (used() < limit * .9) return 'any';
+  return myNotables().length <= 8 ? 'none' : 'skip';
+}
+const modeNow = () => rules().mode || defaultMode();
+const refusedNow = () => {
+  const mode = modeNow(); if (mode === 'any') return new Set();
+  if (mode === 'none') return new Set(N.map((n, i) => i).filter(i => (N[i].t === 'N' || N[i].t === 'K') && !alloc.has(i)));
+  return new Set(OPT.skipped(alloc).filter(i => !rules().allow.has(N[i].id)));
+};
+const impSignature = () => [enc(), limit, [...unlockedNow()].sort((a, b) => a - b).join('.'), rank.map(r => r.k + (r.eq ? '=' : '')).join('.'), modeNow(),
+  modeNow() === 'skip' ? [...rules().allow].sort((a, b) => a - b).join('.') : ''].join('|');
 
 function impSync() {                           // called whenever the open tree, limit or locks change
   $('impOpen').disabled = used() === 0;
@@ -2271,7 +2461,7 @@ function impSync() {                           // called whenever the open tree,
 }
 function openImp(on) {
   impOpen = on; $('imp').hidden = !on; $('tools').hidden = on; document.body.classList.toggle('opting', on);
-  if (on) { closeChoose(); closeName(); document.body.classList.remove('open'); impSig = ''; impResults = []; impSel = 0; }
+  if (on) { closeChoose(); closeName(); document.body.classList.remove('open'); impSig = ''; impResults = []; impSel = 0; renderRanks(); }
   else { impRunId++; impBusy = false; impView = null; }
   hideTip(); updateHover();
   const w = W, h = H; resize();                // keep the same spot in the middle as the tree area changes size
@@ -2282,15 +2472,17 @@ async function impRun() {
   const run = ++impRunId, keep = impResults[impSel] ? impResults[impSel].kind : '';
   impSig = impSignature(); impResults = []; impView = null; impSel = 0; impBusy = used() > 0;
   const set = new Set(alloc), ch = new Map(choice), budget = Math.max(limit, used()), open = unlockedNow();
+  const mode = modeNow(), opts = {rank: rank.map(r => ({...r})), refuse: refusedNow()};
   const found = [], say = t => { $('impMsg').textContent = t; renderImp(); };
   const finish = r => { r.totals = OPT.totals(r.set, r.ch); found.push(r); };
   if (!impBusy) { say('Open a loadout or allocate some points first.'); draw(); return; }
   say('Looking for shorter paths…'); draw(); await pause(); if (run !== impRunId) return;
-  const short = OPT.tighten(set);
+  const short = OPT.tighten(set, opts.rank);
   if (short) finish({kind: 'tidy', set: short, ch: new Map([...ch].filter(([i]) => short.has(i))), points: short.size - 1});
-  for (const kind of open.size ? ['upgrade', 'rework'] : ['upgrade']) {
-    say(kind === 'upgrade' ? 'Looking for upgrades…' : 'Trying swaps…'); await pause(); if (run !== impRunId) return;
-    const s = OPT.improve(set, ch, kind, open, budget);
+  const kinds = [...(opts.rank.length ? ['boost'] : []), ...(mode === 'none' ? [] : open.size ? ['upgrade', 'rework'] : ['upgrade'])];
+  for (const kind of kinds) {
+    say({boost: 'Boosting your priority stats…', upgrade: 'Looking for upgrades…', rework: 'Trying swaps…'}[kind]); await pause(); if (run !== impRunId) return;
+    const s = OPT.improve(set, ch, kind, kind === 'boost' ? new Set() : open, budget, 1000, opts);
     while (!s.step(80)) { await pause(); if (run !== impRunId) return; }
     const r = s.result();
     if (r.worthwhile) finish(Object.assign(r, {kind}));
@@ -2299,7 +2491,10 @@ async function impRun() {
   impView = found[impSel] || null;
   const notes = [];
   if (!found.length) notes.push('Nothing worth changing: no shorter route turned up, and no change looked worth what it would cost.');
-  if (!open.size) notes.push('Unlock a notable to also get a Rework option.');
+  if (!opts.rank.length) notes.push('Rank some stats above to also get a Boost option.');
+  else if (!found.some(o => o.kind === 'boost')) notes.push('Boost found no better small nodes for your priorities.');
+  if (mode === 'none') {}
+  else if (!open.size) notes.push('Unlock a notable to also get a Rework option.');
   else if (!found.some(o => o.kind === 'rework')) notes.push('No swap for your unlocked notables looked worth it.');
   say(notes.join(' ')); draw();
 }
@@ -2325,25 +2520,27 @@ function renderImp() {
   $('impUnlocked').innerHTML = open.size ? `<div class="onames">${mine.filter(i => open.has(i)).map(row).join('')}</div><button class="olink" data-all="1">Lock all again</button>` : '';
   $('impAllSum').textContent = `Pick from a list (${mine.length})`;
   $('impAll').innerHTML = mine.map(row).join('');
+  renderNew();
   const R = impResults;
   $('impResults').hidden = !R.length;
   if (!R.length) return;
   $('impCards').innerHTML = R.map((o, k) => {
     const free = Math.max(limit, used()) - o.points;
     const change = o.kind === 'tidy' ? `frees ${used() - o.points} point${used() - o.points === 1 ? '' : 's'}`
-      : `+${o.added.length}${o.removed.length ? ` −${o.removed.length}` : ''} notable${o.added.length + o.removed.length === 1 ? '' : 's'}`;
+      : o.kind === 'boost' ? 'same notables' : `+${o.added.length}${o.removed.length ? ` −${o.removed.length}` : ''} notable${o.added.length + o.removed.length === 1 ? '' : 's'}`;
     return `<button class="ocard${k === impSel ? ' on' : ''}" data-k="${k}"><b>${IMP[o.kind].label}</b><small>${o.points} pts${free && o.kind !== 'tidy' ? ` · ${free} free` : ''}<br>${change}</small></button>`;
   }).join('');
   const o = R[impSel], now = OPT.totals(alloc, choice);
   const td = (v, base, j) => `<td class="${j === impSel ? 'sel' : ''}${v > base ? ' up' : v < base ? ' down' : ''}">${v ? '+' + v + '%' : '–'}</td>`;
-  const rows = OPT.STATS.filter(([k]) => now[k] || R.some(x => x.totals[k])).map(([k, label]) =>
-    `<tr><th>${label}</th><td>${now[k] ? '+' + now[k] + '%' : '–'}</td>${R.map((x, j) => td(x.totals[k], now[k], j)).join('')}</tr>`).join('');
-  let h = `<p class="hint">${IMP[o.kind].blurb}</p>` +
+  const rows = statRows().filter(([k]) => rank.some(r => r.k === k) || now[k] || R.some(x => x.totals[k])).map(([k, label]) =>
+    `<tr${rankClass(k)}><th>${label}</th><td>${now[k] ? '+' + now[k] + '%' : '–'}</td>${R.map((x, j) => td(x.totals[k], now[k], j)).join('')}</tr>`).join('');
+  const blurb = o.kind === 'tidy' && rank.length ? 'The same notables on shorter paths, leaving points free. Nodes giving your priority stats are kept; other small stats on the old paths are given up.' : IMP[o.kind].blurb;
+  let h = `<p class="hint">${blurb}</p>` +
     `<table><thead><tr><th></th><td>Now</td>${R.map((x, j) => `<td class="${j === impSel ? 'sel' : ''}">${IMP[x.kind].label}</td>`).join('')}</tr></thead><tbody>` +
     `<tr><th>Points used</th><td>${used()}</td>${R.map((x, j) => `<td class="${j === impSel ? 'sel' : ''}">${x.points}</td>`).join('')}</tr>${rows}</tbody></table>` +
     '<p class="hint small">Totals add up the numbers on the nodes. Other effects aren’t counted.</p>';
   const chips = (list, cls) => `<div class="onames">${list.sort((a, b) => N[a].name.localeCompare(N[b].name)).map(i => `<button class="oname ${cls}" data-i="${i}">${esc(N[i].name)}</button>`).join('')}</div>`;
-  if (o.kind !== 'tidy') {
+  if (o.kind === 'upgrade' || o.kind === 'rework') {
     h += `<h4>Notables added (${o.added.length})</h4>${chips([...o.added], 'uniq')}`;
     if (o.removed.length) h += `<h4>Notables removed (${o.removed.length})</h4>${chips([...o.removed], 'gone')}`;
   } else h += '<h4>Every notable is kept</h4>';
@@ -2356,7 +2553,7 @@ function renderImp() {
 }
 function useImproved() {
   const o = impResults[impSel]; if (!o || impBusy) return;
-  const key = cur || '', base = (cur && find(cur) ? find(cur).name : draft.name || 'My tree').replace(/ – (Tightened|Upgraded|Reworked)$/, '');
+  const key = cur || '', base = (cur && find(cur) ? find(cur).name : draft.name || 'My tree').replace(/ – (Tightened|Boosted|Upgraded|Reworked)$/, '');
   const h = encTree(o.set, o.ch), name = cleanName(`${base.slice(0, 46)} – ${IMP[o.kind].name}`);
   if (!okToReplaceDraft('Open this optimised tree?')) return;
   if (key && plans[key]) { plans[''] = JSON.parse(JSON.stringify(plans[key])); writePlans(); } else if (key) dropDraftPlan();
@@ -2364,6 +2561,24 @@ function useImproved() {
   want = null; draft = {name, h, imported: true, dirty: false, improved: true}; cur = null; planFor = null;
   show(); fit(); toast('Opened as a preview – press Save to keep it');
 }
+function renderNew() {
+  const mode = modeNow(), passed = used() ? OPT.skipped(alloc).sort((a, b) => N[a].name.localeCompare(N[b].name)) : [], allow = rules().allow;
+  $('impNew').innerHTML = [['any', 'Any'], ['skip', 'Not skipped'], ['none', 'None']].map(([v, l]) => `<button type="button" data-mode="${v}" class="${mode === v ? 'on' : ''}">${l}</button>`).join('');
+  const left = passed.filter(i => !allow.has(N[i].id)).length;
+  $('impNewHint').textContent = (mode === 'any' ? 'Upgrade and Rework may add any notable.'
+    : mode === 'skip' ? `Leaves out ${left} notable${left === 1 ? '' : 's'} your tree walks past without taking.`
+    : 'No notables are added, so there is no Upgrade or Rework.') +
+    (rules().mode || !used() ? '' : mode === 'skip' ? ' Chosen because your tree is nearly full.' : mode === 'none' ? ' Chosen because your nearly full tree uses very few notables.' : ' Chosen because your tree has points to spare.');
+  $('impSkip').hidden = mode !== 'skip' || !passed.length;
+  $('impSkipSum').textContent = `Skipped notables (${passed.length}): press one to allow it`;
+  $('impSkipList').innerHTML = passed.map(i => `<button type="button" class="oname${allow.has(N[i].id) ? ' uniq' : ''}" data-allow="${i}" aria-pressed="${allow.has(N[i].id)}">${allow.has(N[i].id) ? '&#10003; ' : ''}${esc(N[i].name)}</button>`).join('');
+}
+$('impNew').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (!b || modeNow() === b.dataset.mode) return; rules().mode = b.dataset.mode; impSync(); draw(); });
+$('impSkipList').addEventListener('click', e => {
+  const b = e.target.closest('[data-allow]'); if (!b) return;
+  const id = N[+b.dataset.allow].id, allow = rules().allow;
+  allow.has(id) ? allow.delete(id) : allow.add(id); focusNode(+b.dataset.allow); impSync();
+});
 $('impOpen').onclick = () => openImp(true);
 $('impClose').onclick = () => openImp(false);
 $('impUse').onclick = useImproved;
@@ -2381,6 +2596,7 @@ $('limit').addEventListener('change', impSync);
 
 /* ---------- boot ---------- */
 addEventListener('resize', resize);
+document.querySelectorAll('.rank').forEach(bindRank); renderRanks();
 loadStore();
 // a reload while a folder file was open carries that tree in the address: it isn't a shared link
 if (!(want && canon(location.hash.slice(1)) === canon(want.tree))) openHash(location.hash.slice(1));

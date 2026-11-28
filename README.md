@@ -40,17 +40,42 @@ nodes. Marked notables and Adjust choices are remembered in your browser but are
 
 ## Optimise
 
-Open a loadout (or allocate some points), then press **↻ Optimise**. Up to three options appear, and each is
+Open a loadout (or allocate some points), then press **↻ Optimise**. Up to four options appear, and each is
 only shown if it found something worth changing:
 
 - **Tighten**: the same notables on shorter paths, leaving points free. Some small stats on the old paths are
   given up.
+- **Boost**: appears once you rank some stats (see Stat priorities below). Keeps your notables and moves small
+  nodes and paths towards those stats.
 - **Upgrade**: keeps every notable, and spends free points (up to your limit) and weaker small nodes on more.
 - **Rework**: appears once you unlock a notable (click it on the tree), and may swap unlocked ones out.
 
 Added nodes are shown in green and removed ones in red, with the stat changes listed. **Use this tree** opens an
 option as an unsaved preview, so your loadout isn't changed. Upgrade and Rework rely on the same farming-tree
 data as the builder, and neither judges profit. Unlocked notables are forgotten when you close the page.
+
+## Stat priorities
+
+Builder and Optimise share one optional list of general stats, such as `Pack size > Magic monsters > Rare monsters`.
+
+- Press **+ Add a stat**, then drag the stats into order (or select one and use the arrow keys).
+- Press **>** to make two stats equal (**=**).
+- A higher stat counts for more, but doesn't beat everything: each step down counts about two thirds as much,
+  comparing a typical small node of each stat.
+
+In Builder, ranking stats changes the options to **Balanced**, **Priorities first** and **Most popular**, and adds an
+**Only my marked notables** choice under **Adjust**. In Optimise it adds a **Boost** option, which keeps your notables
+and moves small nodes and paths towards your stats. **Tighten** then keeps every node that gives a ranked stat.
+
+## New notables in Optimise
+
+- **Any**: Upgrade and Rework may add any notable.
+- **Not skipped**: leaves out notables your tree walks past (one point away, or in a cluster you use). You can allow
+  individual ones.
+- **None**: adds no notables.
+
+The starting choice is **Any** while you have points to spare, **Not skipped** for a nearly full tree, and **None** for a
+nearly full tree with eight or fewer notables and keystones. Change it whenever it guesses wrong.
 
 ## Importing from elsewhere
 
