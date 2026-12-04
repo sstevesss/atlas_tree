@@ -13,7 +13,7 @@ node library/library.js build
 node library/library.js score
 ```
 
-1. **add** takes a link from this tool, a [PoE Atlas Planner](https://poeatlasplanner.com) link, or a layout `.json`
+1. **add** takes a link from this tool, an official pathofexile.com link, a [PoE Atlas Planner](https://poeatlasplanner.com) link, or a layout `.json`
    file. It rejects trees for another league version, trees with disconnected nodes and near-copies of a tree already
    here. Leave off `--strategy` and it lists how many notables the tree takes in each mechanic, to help choose.
 2. **build** writes the new weights into `index.html` and the tree count into the main README. Run `check` instead to

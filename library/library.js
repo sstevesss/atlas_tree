@@ -19,7 +19,7 @@ const N = data.nodes, START = data.start;
 const adj = N.map(() => []); data.links.forEach(([a, b]) => { adj[a].push(b); adj[b].push(a); });
 const idx = new Map(N.map((n, i) => [n.id, i]));
 const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-const plannerLink = new Function('cleanName', slice('const PAP_FX', '/* ---------- screenshot import') + '; return plannerLink;')(cleanName);
+const {plannerLink, officialLink} = new Function('cleanName', slice('const PAP_FX', '/* ---------- screenshot import') + '; return {plannerLink, officialLink};')(cleanName);
 const makeOptimiser = new Function(slice('function makeOptimiser(', '/* ---------- optimiser: panel ----------') + '; return makeOptimiser;')();
 const groupName = new Map(N.filter(n => n.t === 'M').map(n => [n.g, n.name]));
 const MECHANICS = [...new Set(groupName.values())].sort();
@@ -88,8 +88,8 @@ function add(args) {
     const p = new URLSearchParams(input.slice(input.indexOf('#') + 1));
     got = {name: '', ids: p.get('a').split('.').filter(Boolean).map(Number), choices: new Map((p.get('v') || '').split('.').filter(Boolean).map(s => s.split(':').map(Number)))};
   } else {
-    try { got = plannerLink(input); } catch (e) { stop(String(e)); }
-    if (!got) stop('Not a link this script can read. It takes this tool’s links and layout files, and PoE Atlas Planner links.');
+    try { got = officialLink(input) || plannerLink(input); } catch (e) { stop(String(e)); }
+    if (!got) stop('Not a link this script can read. It takes this tool’s links and layout files, and pathofexile.com and PoE Atlas Planner links.');
     url = input.startsWith('http') ? input : '';
   }
   const name = cleanName(opt.name || got.name); if (!name) stop('Add --name "..."');

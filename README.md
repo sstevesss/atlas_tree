@@ -19,7 +19,7 @@ Or run it from your own computer:
 - **Optimise**: get suggested improvements to the tree you have open
 - Any number of saved loadouts, in one dropdown, colour coded by where they are saved
 - Export and import layouts as JSON files, text or links; imports open as a preview until you save them
-- Import **PoE Atlas Planner** links, or read a tree from a **screenshot**
+- Import official **pathofexile.com** and **PoE Atlas Planner** links, or read a tree from a **screenshot**
 - **Link folder** (Chrome or Edge on a computer): keep loadouts as JSON files in a folder of your choice
 - **Import folder** (browsers that can't link one, such as Firefox): add a whole folder of layouts at once
 - **Back up all**: download every loadout as one file, and restore it with **Import**
@@ -88,6 +88,12 @@ The starting choice is **Any** while you have points to spare, **Not skipped** f
 nearly full tree with eight or fewer notables and keystones. Change it whenever it guesses wrong.
 
 ## Importing from elsewhere
+
+**Official links.** Press **Import**, paste a pathofexile.com atlas tree address (the one ending in a long code)
+and press **Open pasted layout**.
+
+**PoE Planner.** Its own links can’t be read. Open its **Import/Export** tab, copy the **Path of Exile Website** link
+and import that.
 
 **PoE Atlas Planner.** Press **Import**, paste the address from poeatlasplanner.com (the one containing
 `#p=`) and press **Open pasted layout**. Only 3.30 trees can be opened.

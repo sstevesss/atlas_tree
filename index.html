@@ -972,8 +972,9 @@ function readImport(text) {                   // a layout, a link or a backup; t
   if (!t.startsWith('{')) {
     const frag = t.slice(t.indexOf('#') + 1);
     if (/^a=\d/.test(frag)) return Object.assign({name: 'Shared link'}, parseHash(frag));
-    const planner = plannerLink(t); if (planner) return planner;
-    throw 'That isn’t a layout. Paste the exported JSON, a “Copy link” address or a PoE Atlas Planner link.';
+    const outside = officialLink(t) || plannerLink(t); if (outside) return outside;
+    if (/poeplanner\.com/i.test(t)) throw 'PoE Planner links can’t be read. On PoE Planner, open Import/Export and copy the “Path of Exile Website” link instead.';
+    throw 'That isn’t a layout. Paste the exported JSON, a “Copy link” address, or a pathofexile.com or PoE Atlas Planner link.';
   }
   let j; try { j = JSON.parse(t); } catch (e) { throw 'The JSON is incomplete or damaged. Check that all of it was copied.'; }
   if (j.format === BACKUP && Array.isArray(j.layouts)) {
@@ -1031,7 +1032,7 @@ function openIO(mode) {
   const exp = mode === 'export', box = $('ioText');
   $('ioTitle').textContent = exp ? `Export “${layoutName()}”` : 'Import a layout';
   $('ioHelp').textContent = exp ? 'Download it as a file, or copy the text and send it to someone.'
-    : 'Choose a .json file, or paste the layout text, a “Copy link” address or a PoE Atlas Planner link. To read a picture of a tree, use From screenshot (or just paste or drop it on the page). Nothing is saved until you press Save. “Back up all” files can be restored here.';
+    : 'Choose a .json file, or paste the layout text, a “Copy link” address, or a pathofexile.com or PoE Atlas Planner link. To read a picture of a tree, use From screenshot (or just paste or drop it on the page). Nothing is saved until you press Save. “Back up all” files can be restored here.';
   box.readOnly = exp; box.value = exp ? exportText() : ''; box.placeholder = exp ? '' : 'Paste here…';
   $('ioErr').textContent = '';
   $('ioDownload').hidden = $('ioCopy').hidden = !exp; $('ioFileBtn').hidden = $('ioOpen').hidden = $('ioShot').hidden = exp;
@@ -3179,6 +3180,34 @@ function plannerLink(t) {                 // returns a layout, or null if the te
   }
   const preset = /[?&]preset=([\w-]+)/.exec(t);
   return readPlanner(bare ? t : m[1], cleanName(preset ? preset[1].replace(/-/g, ' ') : 'Planner link'));
+}
+
+/* ---------- official links (pathofexile.com/fullscreen-atlas-skill-tree/…) ---------- */
+// Bytes: version (4), class, ascendancy, count + node ids (2 each), count + extra ids (2 each),
+// then count + [effect id (2), node id (2)] for each node that offers a choice. Effect ids match PAP_FX.
+function officialLink(t) {                // returns a layout, or null if the text isn't an official link or code
+  const damaged = 'That official tree link is incomplete or damaged. Copy the whole address and try again.';
+  const m = /pathofexile\.com\/(?:fullscreen-)?atlas-skill-tree(?:\/(\d+\.\d+[\w.]*))?(?:\/([^\/?#\s]*))?/i.exec(t);
+  const bare = /^AAAA[AB][A-Za-z0-9_-]{4,}={0,2}$/.test(t);
+  if (!m && !bare) return null;
+  if (m && m[1] && !/^3\.30(\.|$)/.test(m[1])) throw `That link is for the ${m[1].slice(0, 12)} atlas tree. This tool only has the 3.30 tree.`;
+  const code = bare ? t : (m[2] || '').replace(/%3D/gi, '=');
+  if (!code) throw 'That address doesn’t contain a tree. Allocate some points, then copy the whole address.';
+  let bytes;
+  try { const b = code.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, ''); bytes = Uint8Array.from(atob(b + '='.repeat((4 - b.length % 4) % 4)), c => c.charCodeAt(0)); }
+  catch (e) { throw damaged; }
+  let p = 0;
+  const byte = () => { if (p >= bytes.length) throw damaged; return bytes[p++]; };
+  const two = () => byte() * 256 + byte();
+  const version = two() * 65536 + two();
+  if (version !== 5 && version !== 6) throw 'That official link uses a format this tool doesn’t know yet.';
+  byte(); byte();
+  const ids = []; for (let n = byte(); n > 0; n--) ids.push(two());
+  for (let n = byte(); n > 0; n--) two();
+  const choices = new Map();
+  if (p < bytes.length) for (let n = byte(); n > 0; n--) { const effect = two(), id = two(), list = PAP_FX[id], c = list ? list.indexOf(effect) : -1; if (c >= 0) choices.set(id, c); }
+  if (p !== bytes.length) throw damaged;
+  return {name: 'Official link', ids, choices};
 }
 
 /* ---------- screenshot import ---------- */
