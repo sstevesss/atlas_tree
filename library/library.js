@@ -93,7 +93,7 @@ function add(args) {
     url = input.startsWith('http') ? input : '';
   }
   const name = cleanName(opt.name || got.name); if (!name) stop('Add --name "..."');
-  if (!opt.force && /(^Built –| – (Tightened|Boosted|Upgraded|Reworked)$)/.test(name)) stop('This looks like a tree made by the tool itself, which would teach it its own suggestions. Use --force only if someone has changed and tested it.');
+  if (!opt.force && /(^Built –| – (Tightened|Boosted|Upgraded|Reworked|Added|Swapped|Trimmed)$)/.test(name)) stop('This looks like a tree made by the tool itself, which would teach it its own suggestions. Use --force only if someone has changed and tested it.');
   const ids = [...new Set(got.ids)].filter(id => idx.get(id) !== START);
   const counts = {}; ids.forEach(id => { const i = idx.get(id); if (i !== undefined && isPrize(i) && groupName.has(N[i].g)) counts[groupName.get(N[i].g)] = (counts[groupName.get(N[i].g)] || 0) + 1; });
   if (opt.strategy === undefined && (opt.use || 'farming') === 'farming')

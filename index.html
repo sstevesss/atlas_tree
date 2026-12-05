@@ -347,15 +347,20 @@
     <div class="ohead"><h2>Optimiser</h2><button id="impClose" type="button" title="Close and go back to editing the tree">✕ Close</button></div>
     <div class="obody">
       <p class="hint" id="impIntro" style="margin-top:12px"></p>
-      <h3>Locked notables</h3>
-      <p class="hint">All are kept unless you unlock them. Click one on the tree to let Rework swap it out.</p>
+      <h3>Add a notable</h3>
+      <p class="hint">Click a notable or keystone you don’t have to see ways of fitting it into this tree.</p>
+      <div id="impAdd"></div>
+      <h3>Your notables</h3>
+      <p class="hint">All are kept unless you say otherwise. Click one on the tree once to <b>unlock</b> it (you’re happy to swap it), twice if it’s <b>not wanted</b> (take it out), a third time to lock it again.</p>
       <div id="impUnlocked"></div>
       <details><summary id="impAllSum">Pick from a list</summary><div class="onames" id="impAll"></div></details>
       <div class="rank"></div>
+      <div id="impNewSec">
       <h3>New notables</h3>
       <span class="oseg" id="impNew"></span>
       <p class="hint" id="impNewHint" style="margin-top:6px"></p>
       <details id="impSkip"><summary id="impSkipSum"></summary><div class="onames" id="impSkipList"></div></details>
+      </div>
       <div id="impNever"></div>
       <div id="impMsg" role="status"></div>
       <div id="impResults" hidden>
@@ -1274,6 +1279,12 @@ function render(ts) {
       ctx.lineWidth = Math.max(unl.has(i) ? 14 : 8, (unl.has(i) ? 3 : 1.8) / view.s);
       ctx.beginPath(); ctx.arc(n.x, n.y, Math.max(SIZE[n.t] * SC * .7, (unl.has(i) ? 7 : 0) / view.s), 0, 7); ctx.stroke(); }
     ctx.setLineDash([]);
+    ctx.strokeStyle = '#ff6b5a';
+    for (const i of droppedNow()) { const n = N[i], r = Math.max(SIZE[n.t] * SC * .5, 6 / view.s); ctx.lineWidth = Math.max(14, 3 / view.s);
+      ctx.beginPath(); ctx.moveTo(n.x - r, n.y - r); ctx.lineTo(n.x + r, n.y + r); ctx.moveTo(n.x + r, n.y - r); ctx.lineTo(n.x - r, n.y + r); ctx.stroke(); }
+    ctx.strokeStyle = '#5e9fff';
+    for (const i of targetsNow()) { const n = N[i]; ctx.lineWidth = Math.max(14, 3 / view.s);
+      ctx.beginPath(); ctx.arc(n.x, n.y, Math.max(SIZE[n.t] * SC * .74, 7 / view.s), 0, 7); ctx.stroke(); }
   }
   if (optOpen) {
     for (const [ids, color, dash] of [[plan.must, '#ff6b5a', []], [plan.want, '#5e9fff', [34, 22]]]) {
@@ -1402,7 +1413,8 @@ function showTip(i, mx, my) {
   }
   if (n.fl) h += `<div class="fl">${n.fl.map(esc).join('<br>')}</div>`;
   if (impOpen && n.t !== 'M' && n.t !== 'S') {
-    if (alloc.has(i) && (n.t === 'N' || n.t === 'K')) h += `<div class="act">${unlockedIds().has(n.id) ? 'Unlocked · click to lock again' : 'Locked · click to let Rework swap it'}</div>`;
+    if (alloc.has(i) && (n.t === 'N' || n.t === 'K')) h += `<div class="act">${droppedIds().has(n.id) ? 'Not wanted · click to lock again' : unlockedIds().has(n.id) ? 'Unlocked · click to mark it Not wanted' : 'Locked · click to let Rework swap it'}</div>`;
+    else if (!alloc.has(i) && (n.t === 'N' || n.t === 'K')) h += `<div class="act">${impTargets.has(n.id) ? 'Fitting this in · click to stop' : 'Click to fit this into your tree'}</div>`;
     else h += '<div class="act mut">Close the optimiser to spend points by hand.</div>';
   } else if (optOpen && n.t !== 'M' && n.t !== 'S') {
     if (n.t === 'N' || n.t === 'K') h += `<div class="act">${{'': 'Click to mark as Must have', must: 'Marked Must have · click for Want', want: 'Marked Want · click to clear'}[markOf(i)]}</div>`;
@@ -1491,7 +1503,10 @@ cv.addEventListener('pointerup', up);
 cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); pinch = null; cv.classList.remove('drag'); });
 cv.addEventListener('pointerleave', () => { hover = -1; updateHover(); hideTip(); draw(); });
 cv.addEventListener('contextmenu', e => { e.preventDefault(); const i = pick(e.offsetX, e.offsetY); if (i < 0) return;
-  if (impOpen) { if (unlockedNow().has(i)) { toggleLock(i); hideTip(); } return; }
+  if (impOpen) {                                // right-click: back to normal
+    if (targetsNow().includes(i)) toggleTarget(i);
+    else if (unlockedNow().has(i) || droppedNow().has(i)) { unlockedIds().delete(N[i].id); droppedIds().delete(N[i].id); impSync(); draw(); }
+    hideTip(); return; }
   if (optOpen) { if (markOf(i)) { setMark(i, ''); hideTip(); } return; }
   if (alloc.has(i) && i !== START) { deallocate(i); hideTip(); } });
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), e.offsetX, e.offsetY); hideTip(); }, {passive: false});
@@ -2161,6 +2176,7 @@ function makeOptimiser(N, adj, START, POP) {
       else if (isPrize(i) && !set.has(i) && !blocked[i] && (val[i] > 0 || eligible(i, m.c, w))) val[i] += .35 * units(i, w, choiceOf(i));
     }
     for (const i of prize) if (!set.has(i) && (kind === 'boost' || (opts.refuse && opts.refuse.has(i)))) { blocked[i] = 1; val[i] = 0; }
+    if (opts.shun) for (const i of opts.shun) if (!set.has(i)) val[i] = -.2;
     const ranked = t => { let u = 0; for (const i of t) if (i !== START) u += units(i, w, choiceOf(i)); return u; };
     const budgeted = Math.max(budget, set.size - 1), R = rng(4321 + budgeted + (kind === 'rework' ? 99 : 0));
     let cur = new Set(set); fill(cur, val, blocked, budgeted, R, 0);
@@ -2198,7 +2214,103 @@ function makeOptimiser(N, adj, START, POP) {
     };
   }
 
-  return {readTree, tighten, improve, skipped, weights, units, turned, RANKABLE, info, STATS, EMPHASIS, ORE_LOOT, ORE_BISMUTH, ORE, EXA, EAT, context, values, connect, search, totals, addedCost, downsidesRelevant, PICKABLE_EXTRA, idx};
+  /* fitting chosen notables into a tree that already exists. kind 'fit' keeps every notable that isn't unlocked;
+     'swap' may give up any of them, but as few as it can. No other notables are added. null if it can't be done */
+  function incorporate(set, choice, targets, kind, unlocked, budget, iterations = 1000, opts = {}) {
+    const turn = opts.turn || [], mechs = readTree(set, unlocked);
+    const m = values({must: targets, want: [], mechs, altar: '', ore: false, bis: false, down: false, turn}, 'popular');
+    const val = m.val, blocked = m.blocked, w = weights(opts.rank), keep = new Set([START, ...targets]);
+    const choiceOf = i => set.has(i) ? (choice.get(i) ?? 0) : m.pickK[i];
+    for (const i of prize) if (!set.has(i) && !keep.has(i)) { blocked[i] = 1; val[i] = 0; }
+    for (const i of set) {
+      blocked[i] = 0;
+      if (i === START) continue;
+      const how = turned(i, choiceOf(i), turn);
+      if (isFixed(i)) {
+        if (unlocked.has(i)) val[i] = how ? .05 : 1;
+        else if (kind === 'fit') { val[i] = 40; keep.add(i); }
+        else val[i] = 1.5 + 2 * popAll(i);                       // worth more than the small nodes it usually frees
+      } else if (how === 'never') val[i] = -.2;
+      else if (how === 'less') val[i] = Math.max(0, val[i]) + .02;
+      else val[i] += info[i].g ? .5 : .02;
+    }
+    for (const i of targets) val[i] = 40;
+    if (opts.shun) for (const i of opts.shun) if (!set.has(i)) val[i] = -.2;
+    if ((opts.rank || []).length) for (let i = 0; i < M; i++) if (N[i].t === 'n' && turned(i, choiceOf(i), turn) !== 'never') val[i] += .45 * units(i, w, choiceOf(i));
+    const room = Math.max(budget, set.size - 1), R = rng(9876 + room + targets.length);
+    const least = connect([...keep], blocked, null, 60);
+    if (!least || least.size - 1 > room) return {error: least ? 'budget' : 'unreachable', need: least && least.size - 1};
+    // two starting points: the tree plus a path to each target, pared down to fit; and the tightest tree joining what must stay
+    const grown = new Set(set);
+    for (const t of targets) { spread(grown, val, blocked); if (dist[t] > 0) addPath(grown, t); }
+    while (grown.size - 1 > room) {
+      cutPoints(grown); let x = -1, low_ = 1e18;
+      for (const i of grown) if (i !== START && !keep.has(i) && !art[i] && val[i] < low_) { low_ = val[i]; x = i; }
+      if (x < 0) break;
+      grown.delete(x);
+    }
+    const tight = new Set(least); fill(tight, val, blocked, room, R, 0);
+    let cur = grown.size - 1 <= room && targets.every(t => grown.has(t)) ? grown : tight;
+    fill(cur, val, blocked, room, R, 0);
+    let curS = score(cur, val), best = cur, bestS = curS, it = 0;
+    if (score(tight, val) > bestS) { cur = best = tight; curS = bestS = score(tight, val); }
+    return {
+      step(slice = 100) {
+        for (let k = 0; k < slice && it < iterations; k++, it++) {
+          const next = new Set(cur);
+          ruin(next, val, keep, R);
+          fill(next, val, blocked, room, R, .35);
+          const s = score(next, val), temp = .3 * (1 - it / iterations);
+          if (s > curS - temp * R()) { cur = next; curS = s; if (s > bestS) { best = next; bestS = s; } }
+          if (it % 200 === 199) { cur = best; curS = bestS; }
+        }
+        return it >= iterations;
+      },
+      result() {
+        const out = new Set(best);
+        trim2(out, val, keep);
+        fill(out, val, blocked, room, R, 0);
+        const ch = new Map();
+        for (const i of out) if (N[i].vr) ch.set(i, choiceOf(i));
+        return {set: out, ch, points: out.size - 1, mechs,
+          added: [...out].filter(i => isPrize(i) && !set.has(i)), removed: [...set].filter(i => isPrize(i) && !out.has(i))};
+      },
+    };
+  }
+
+  /* the tree without the notables the player doesn't want, and without the small nodes in their cluster that only led
+     to them. shun: those small nodes, so they aren't taken again. stuck: unwanted ones that can't be got round */
+  function strip(set, unwanted) {
+    const stuck = [];
+    for (;;) {
+      const gone = [...unwanted].filter(i => set.has(i) && !stuck.includes(i)), out = new Set(set), shun = new Set();
+      const links = i => nb[i].reduce((n, j) => n + (out.has(j) ? 1 : 0), 0);
+      for (const x of gone) out.delete(x);
+      for (const x of gone) {
+        if (!clusters.has(N[x].g)) continue;
+        const todo = [...nb[x]];
+        while (todo.length) {
+          const i = todo.pop();
+          if (i === START || !out.has(i) || N[i].t !== 'n' || N[i].g !== N[x].g || links(i) > 1) continue;
+          out.delete(i); shun.add(i); todo.push(...nb[i]);
+        }
+      }
+      // anything kept that is now cut off gets the cheapest way round
+      reachable(out, -1);
+      const base = new Set([...out].filter(i => seen[i])), lost = [...out].filter(i => !base.has(i) && isFixed(i));
+      if (!lost.length) return {set: base, shun, stuck};
+      const blocked = new Uint8Array(M);
+      for (let i = 0; i < M; i++) if (!set.has(i) && (isFixed(i) || N[i].vr)) blocked[i] = 1;
+      for (const x of gone) blocked[x] = 1;
+      let way = connect(lost, blocked, base, 24);
+      if (!way) { for (let i = 0; i < M; i++) blocked[i] = gone.includes(i) ? 1 : 0; way = connect(lost, blocked, base, 24); }
+      if (way) return {set: way, shun, stuck};
+      if (!gone.length) return {set: base, shun, stuck};
+      stuck.push(gone[0]);                                     // it's the only way to something: keep it and try again
+    }
+  }
+
+  return {strip, incorporate, readTree, tighten, improve, skipped, weights, units, turned, RANKABLE, info, STATS, EMPHASIS, ORE_LOOT, ORE_BISMUTH, ORE, EXA, EAT, context, values, connect, search, totals, addedCost, downsidesRelevant, PICKABLE_EXTRA, idx};
 }
 
 /* ---------- optimiser: panel ---------- */
@@ -2535,11 +2647,26 @@ const IMP = {
   tidy:    {label: 'Tighten', name: 'Tightened', blurb: 'The same notables on shorter paths, leaving points free. Small stats picked up along the old paths are given up.'},
   upgrade: {label: 'Upgrade', name: 'Upgraded', blurb: 'Keeps every notable and spends free points and weaker small nodes on more of them. A suggestion based on what current farming trees take and your priorities.'},
   rework:  {label: 'Rework', name: 'Reworked', blurb: 'May also swap out notables you unlocked. The most opinionated option.'},
+  drop:    {label: 'Take out', name: 'Trimmed', blurb: 'Only takes out what you marked Not wanted, with the cluster nodes that led to it. The points are left free.'},
+  fit:     {label: 'Fit in', name: 'Added', blurb: 'Adds your pick and keeps every locked notable, giving up small nodes (and unlocked notables) if room is needed.'},
+  swap:    {label: 'Make room', name: 'Swapped', blurb: 'Adds your pick by giving up a few notables, locked or not, to keep more of the small nodes around the rest. Check what is removed.'},
 };
+let impTargets = new Set(), impTargetsFor = null;   // node ids to fit in; forgotten when the optimiser closes or the loadout changes
+const targetsNow = () => {
+  const key = cur || draft; if (impTargetsFor !== key) { impTargets.clear(); impTargetsFor = key; }
+  return [...impTargets].map(id => idToIdx.get(id)).filter(i => i !== undefined && !alloc.has(i));
+};
+function toggleTarget(i) {
+  targetsNow(); const id = N[i].id; impTargets.has(id) ? impTargets.delete(id) : impTargets.add(id);
+  impSync(); draw();
+}
 let impOpen = false, impView = null, impResults = [], impSel = 0, impRunId = 0, impSig = '', impBusy = false;
 const impUnlocks = new Map();                  // loadout key -> ids of notables Rework may swap (this visit only)
 const unlockedIds = () => { const k = cur || ''; if (!impUnlocks.has(k)) impUnlocks.set(k, new Set()); return impUnlocks.get(k); };
 const unlockedNow = () => new Set([...unlockedIds()].map(id => idToIdx.get(id)).filter(i => i !== undefined && alloc.has(i)));
+const impDrops = new Map();                    // loadout key -> ids of notables the optimiser should take out (this visit only)
+const droppedIds = () => { const k = cur || ''; if (!impDrops.has(k)) impDrops.set(k, new Set()); return impDrops.get(k); };
+const droppedNow = () => new Set([...droppedIds()].map(id => idToIdx.get(id)).filter(i => i !== undefined && alloc.has(i)));
 const myNotables = () => [...alloc].filter(i => N[i].t === 'N' || N[i].t === 'K').sort((a, b) => N[a].name.localeCompare(N[b].name));
 /* which new notables Upgrade and Rework may add: 'any', 'skip' (not ones the tree walks past) or 'none' */
 const impRules = new Map();                    // loadout (or unsaved draft) -> {mode: the player's choice or '', allow: ids let back in} (this visit only)
@@ -2556,9 +2683,9 @@ const refusedNow = () => {
 };
 // notables in the open tree that give something set to Never
 const neverMine = () => myNotables().filter(i => OPT.turned(i, choice.get(i) ?? 0, turn) === 'never');
-const impSignature = () => [enc(), limit, [...unlockedNow()].sort((a, b) => a - b).join('.'), rank.map(r => r.k + (r.eq ? '=' : '')).join('.'),
+const impSignature = () => [enc(), limit, [...unlockedNow()].sort((a, b) => a - b).join('.'), [...droppedNow()].sort((a, b) => a - b).join('.'), rank.map(r => r.k + (r.eq ? '=' : '')).join('.'),
   turn.map(t => t.k + (t.never ? '!' : '')).join('.'), modeNow(),
-  modeNow() === 'skip' ? [...rules().allow].sort((a, b) => a - b).join('.') : ''].join('|');
+  modeNow() === 'skip' ? [...rules().allow].sort((a, b) => a - b).join('.') : '', targetsNow().sort((a, b) => a - b).join('.')].join('|');
 
 function impSync() {                           // called whenever the open tree, limit or locks change
   $('impOpen').disabled = used() === 0;
@@ -2568,7 +2695,7 @@ function impSync() {                           // called whenever the open tree,
 }
 function openImp(on) {
   impOpen = on; $('imp').hidden = !on; $('tools').hidden = on; document.body.classList.toggle('opting', on);
-  if (on) { closeChoose(); closeName(); document.body.classList.remove('open'); impSig = ''; impResults = []; impSel = 0; renderRanks(); }
+  if (on) { closeChoose(); closeName(); document.body.classList.remove('open'); impSig = ''; impResults = []; impSel = 0; impTargets.clear(); renderRanks(); }
   else { impRunId++; impBusy = false; impView = null; }
   hideTip(); updateHover();
   const w = W, h = H; resize();                // keep the same spot in the middle as the tree area changes size
@@ -2578,17 +2705,26 @@ function openImp(on) {
 async function impRun() {
   const run = ++impRunId, keep = impResults[impSel] ? impResults[impSel].kind : '';
   impSig = impSignature(); impResults = []; impView = null; impSel = 0; impBusy = used() > 0;
-  const set = new Set(alloc), ch = new Map(choice), budget = Math.max(limit, used()), open = unlockedNow();
-  const mode = modeNow(), opts = {rank: rank.map(r => ({...r})), turn: turn.map(t => ({...t})), refuse: refusedNow()};
+  const drops = droppedNow(), cut = OPT.strip(alloc, drops), ch = new Map(choice), budget = Math.max(limit, used()), open = unlockedNow();
+  const set = cut.set, out = new Set([...drops].filter(i => !set.has(i)));
+  const mode = modeNow(), opts = {rank: rank.map(r => ({...r})), turn: turn.map(t => ({...t})), refuse: new Set([...refusedNow(), ...out]), shun: cut.shun};
   const found = [], say = t => { $('impMsg').textContent = t; renderImp(); };
-  const finish = r => { r.totals = OPT.totals(r.set, r.ch); found.push(r); };
+  const finish = r => {                        // changes are listed against the open tree, including what was taken out
+    const prize = i => N[i].t === 'N' || N[i].t === 'K';
+    r.added = [...r.set].filter(i => prize(i) && !alloc.has(i)); r.removed = [...alloc].filter(i => prize(i) && !r.set.has(i));
+    r.totals = OPT.totals(r.set, r.ch); found.push(r);
+  };
   if (!impBusy) { say('Open a loadout or allocate some points first.'); draw(); return; }
+  const targets = targetsNow();
+  const stuck = cut.stuck.length ? `Can’t take out ${cut.stuck.map(i => N[i].name).join(', ')}: it’s the only way to other notables you’re keeping.` : '';
+  if (targets.length) return impAddRun(run, keep, {set, ch, targets, open, budget, opts, found, say, finish, stuck});
+  if (out.size) finish({kind: 'drop', set: new Set(set), ch: new Map([...ch].filter(([i]) => set.has(i))), points: set.size - 1});
   say('Looking for shorter paths…'); draw(); await pause(); if (run !== impRunId) return;
   const short = OPT.tighten(set, opts.rank, opts.turn, ch);
   if (short) finish({kind: 'tidy', set: short, ch: new Map([...ch].filter(([i]) => short.has(i))), points: short.size - 1});
   const tuned = opts.rank.length || opts.turn.length;
   // with no new notables, Rework still runs if it has an unwanted one to take out
-  const dropping = neverMine().some(i => open.has(i));
+  const dropping = neverMine().some(i => open.has(i) && set.has(i));
   const kinds = [...(tuned ? ['boost'] : []), ...(mode !== 'none' ? (open.size ? ['upgrade', 'rework'] : ['upgrade']) : dropping ? ['rework'] : [])];
   for (const kind of kinds) {
     say({boost: 'Boosting your priority stats…', upgrade: 'Looking for upgrades…', rework: 'Trying swaps…'}[kind]); await pause(); if (run !== impRunId) return;
@@ -2599,7 +2735,7 @@ async function impRun() {
   }
   impBusy = false; impResults = found; impSel = Math.max(0, found.findIndex(o => o.kind === keep));
   impView = found[impSel] || null;
-  const notes = [];
+  const notes = stuck ? [stuck] : [];
   if (!found.length) notes.push('Nothing worth changing: no shorter route turned up, and no change looked worth what it would cost.');
   if (!tuned) notes.push('Rank or turn down some stats above to also get a Boost option.');
   else if (!found.some(o => o.kind === 'boost')) notes.push('Boost found no better small nodes for your stat choices.');
@@ -2608,9 +2744,31 @@ async function impRun() {
   else if (!found.some(o => o.kind === 'rework')) notes.push('No swap for your unlocked notables looked worth it.');
   say(notes.join(' ')); draw();
 }
+async function impAddRun(run, keep, {set, ch, targets, open, budget, opts, found, say, finish, stuck}) {
+  let error = null;
+  for (const kind of ['fit', 'swap']) {
+    say(kind === 'fit' ? 'Fitting it in…' : 'Trying swaps…'); draw(); await pause(); if (run !== impRunId) return;
+    const s = OPT.incorporate(set, ch, targets, kind, open, budget, 1000, opts);
+    if (s.error) { error = s; continue; }
+    while (!s.step(80)) { await pause(); if (run !== impRunId) return; }
+    const r = s.result();
+    // a swap is only worth showing if it really gives up a notable, and differs from fitting in
+    if (kind === 'swap' && found.length && ![...set].some(i => (N[i].t === 'N' || N[i].t === 'K') && !r.set.has(i) && !open.has(i))) continue;
+    finish(Object.assign(r, {kind}));
+  }
+  impBusy = false; impResults = found; impSel = Math.max(0, found.findIndex(o => o.kind === keep));
+  impView = found[impSel] || null;
+  let note = '';
+  if (!found.length) note = error && error.error === 'budget' ? `Even a bare tree joining these needs ${error.need} points, but the limit is ${budget}. Raise the limit or pick fewer.` : 'That can’t be reached from this tree.';
+  else if (!found.some(o => o.kind === 'fit')) note = `There isn’t room while keeping every locked notable (that needs at least ${error.need} points, limit ${budget}), so something has to go.`;
+  say([stuck, note].filter(Boolean).join(' ')); draw();
+}
 function toggleLock(i) {
-  if (!alloc.has(i) || (N[i].t !== 'N' && N[i].t !== 'K')) { toast('Click a notable in your tree to unlock it. Close the optimiser to spend points by hand.'); return; }
-  const u = unlockedIds(); u.has(N[i].id) ? u.delete(N[i].id) : u.add(N[i].id);
+  const prize = N[i].t === 'N' || N[i].t === 'K';
+  if (prize && !alloc.has(i)) { toggleTarget(i); return; }
+  if (!alloc.has(i) || !prize) { toast('Click a notable: one in your tree to unlock it, or one outside it to fit it in.'); return; }
+  const u = unlockedIds(), d = droppedIds(), id = N[i].id;       // locked -> unlocked -> not wanted -> locked
+  if (d.has(id)) d.delete(id); else if (u.has(id)) { u.delete(id); d.add(id); } else u.add(id);
   impSync(); draw();
 }
 // small nodes gained and given up, counted by what they say
@@ -2626,12 +2784,16 @@ function renderImp() {
   if (!impOpen) return;
   const mine = myNotables(), open = unlockedNow();
   $('impIntro').innerHTML = used() ? `Starting from your open tree: ${used()} points, ${mine.length} notables and keystones. It stays as it is unless you use an option.` : '';
-  const row = i => `<button class="oname${open.has(i) ? ' unlocked' : ''}" data-i="${i}" title="${open.has(i) ? 'Lock again' : 'Unlock for Rework'}">${open.has(i) ? '&#128275; ' : ''}${esc(N[i].name)}</button>`;
-  $('impUnlocked').innerHTML = open.size ? `<div class="onames">${mine.filter(i => open.has(i)).map(row).join('')}</div><button class="olink" data-all="1">Lock all again</button>` : '';
+  const drops = droppedNow();
+  const row = i => `<button class="oname${drops.has(i) ? ' gone' : open.has(i) ? ' unlocked' : ''}" data-i="${i}" title="${drops.has(i) ? 'Lock again' : open.has(i) ? 'Mark Not wanted' : 'Unlock for Rework'}">${drops.has(i) ? '&#10005; ' : open.has(i) ? '&#128275; ' : ''}${esc(N[i].name)}</button>`;
+  $('impUnlocked').innerHTML = open.size || drops.size ? `<div class="onames">${mine.filter(i => open.has(i) || drops.has(i)).map(row).join('')}</div><button class="olink" data-all="1">Lock all again</button>` : '';
   $('impAllSum').textContent = `Pick from a list (${mine.length})`;
   $('impAll').innerHTML = mine.map(row).join('');
+  const targets = targetsNow();
+  $('impAdd').innerHTML = targets.length ? `<div class="onames">${targets.map(i => `<button type="button" class="oname uniq" data-i="${i}" title="Stop adding this">${esc(N[i].name)} ✕</button>`).join('')}</div>` : '';
+  $('impNewSec').hidden = targets.length > 0;
   renderNew();
-  const unwanted = neverMine().filter(i => !open.has(i));
+  const unwanted = neverMine().filter(i => !open.has(i) && !drops.has(i));
   $('impNever').innerHTML = unwanted.length ? `<p class="owarn">${unwanted.length} of your notables give${unwanted.length === 1 ? 's' : ''} something set to Never: ` +
     `${unwanted.map(i => esc(N[i].name)).join(', ')}. ${unwanted.length === 1 ? 'It stays' : 'They stay'} while locked.</p><button type="button" class="olink" data-unwanted="1">Unlock ${unwanted.length === 1 ? 'it' : 'them'} so Rework can remove ${unwanted.length === 1 ? 'it' : 'them'}</button>` : '';
   const R = impResults;
@@ -2639,8 +2801,8 @@ function renderImp() {
   if (!R.length) return;
   $('impCards').innerHTML = R.map((o, k) => {
     const free = Math.max(limit, used()) - o.points;
-    const change = o.kind === 'tidy' ? `frees ${used() - o.points} point${used() - o.points === 1 ? '' : 's'}`
-      : o.kind === 'boost' ? 'same notables' : `+${o.added.length}${o.removed.length ? ` −${o.removed.length}` : ''} notable${o.added.length + o.removed.length === 1 ? '' : 's'}`;
+    const change = o.kind === 'drop' ? `−${o.removed.length} notable${o.removed.length === 1 ? '' : 's'}, frees ${used() - o.points}` : o.kind === 'tidy' ? `frees ${used() - o.points} point${used() - o.points === 1 ? '' : 's'}`
+      : o.kind === 'boost' ? (o.removed.length ? `−${o.removed.length} not wanted` : 'same notables') : o.kind === 'fit' && !o.removed.length ? `+${o.added.length}, none lost` : `+${o.added.length}${o.removed.length ? ` −${o.removed.length}` : ''} notable${o.added.length + o.removed.length === 1 ? '' : 's'}`;
     return `<button class="ocard${k === impSel ? ' on' : ''}" data-k="${k}"><b>${IMP[o.kind].label}</b><small>${o.points} pts${free && o.kind !== 'tidy' ? ` · ${free} free` : ''}<br>${change}</small></button>`;
   }).join('');
   const o = R[impSel], now = OPT.totals(alloc, choice);
@@ -2650,12 +2812,12 @@ function renderImp() {
   const rows = statRows().filter(([k]) => picked(k) || now[k] || R.some(x => x.totals[k])).map(([k, label]) =>
     `<tr${rankClass(k)}><th>${label}</th><td>${now[k] ? '+' + now[k] + '%' : '–'}</td>${R.map((x, j) => td(x.totals[k], now[k], j, k)).join('')}</tr>`).join('');
   const blurb = o.kind === 'tidy' && rank.length ? 'The same notables on shorter paths, leaving points free. Nodes giving your priority stats are kept; other small stats on the old paths are given up.' : IMP[o.kind].blurb;
-  let h = `<p class="hint">${blurb}</p>` +
+  let h = `<p class="hint">${blurb}${o.kind !== 'drop' && droppedNow().size ? ' What you marked Not wanted is taken out too.' : ''}</p>` +
     `<table><thead><tr><th></th><td>Now</td>${R.map((x, j) => `<td class="${j === impSel ? 'sel' : ''}">${IMP[x.kind].label}</td>`).join('')}</tr></thead><tbody>` +
     `<tr><th>Points used</th><td>${used()}</td>${R.map((x, j) => `<td class="${j === impSel ? 'sel' : ''}">${x.points}</td>`).join('')}</tr>${rows}</tbody></table>` +
     '<p class="hint small">Totals add up the numbers on the nodes. Other effects aren’t counted.</p>';
   const chips = (list, cls) => `<div class="onames">${list.sort((a, b) => N[a].name.localeCompare(N[b].name)).map(i => `<button class="oname ${cls}" data-i="${i}">${esc(N[i].name)}</button>`).join('')}</div>`;
-  if (o.kind === 'upgrade' || o.kind === 'rework') {
+  if (o.added && (o.added.length || o.removed.length)) {
     h += `<h4>Notables added (${o.added.length})</h4>${chips([...o.added], 'uniq')}`;
     if (o.removed.length) h += `<h4>Notables removed (${o.removed.length})</h4>${chips([...o.removed], 'gone')}`;
   } else h += '<h4>Every notable is kept</h4>';
@@ -2668,7 +2830,7 @@ function renderImp() {
 }
 function useImproved() {
   const o = impResults[impSel]; if (!o || impBusy) return;
-  const key = cur || '', base = (cur && find(cur) ? find(cur).name : draft.name || 'My tree').replace(/ – (Tightened|Boosted|Upgraded|Reworked)$/, '');
+  const key = cur || '', base = (cur && find(cur) ? find(cur).name : draft.name || 'My tree').replace(/ – (Tightened|Boosted|Upgraded|Reworked|Added|Swapped|Trimmed)$/, '');
   const h = encTree(o.set, o.ch), name = cleanName(`${base.slice(0, 46)} – ${IMP[o.kind].name}`);
   if (!okToReplaceDraft('Open this optimised tree?')) return;
   if (key && plans[key]) { plans[''] = JSON.parse(JSON.stringify(plans[key])); writePlans(); } else if (key) dropDraftPlan();
@@ -2690,7 +2852,7 @@ function renderNew() {
 }
 $('impNever').addEventListener('click', e => {
   if (!e.target.closest('[data-unwanted]')) return;
-  const u = unlockedIds(); neverMine().forEach(i => u.add(N[i].id)); impSync(); draw();
+  const u = unlockedIds(); neverMine().forEach(i => { if (!droppedIds().has(N[i].id)) u.add(N[i].id); }); impSync(); draw();
 });
 $('impNew').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (!b || modeNow() === b.dataset.mode) return; rules().mode = b.dataset.mode; impSync(); draw(); });
 $('impSkipList').addEventListener('click', e => {
@@ -2701,8 +2863,9 @@ $('impSkipList').addEventListener('click', e => {
 $('impOpen').onclick = () => openImp(true);
 $('impClose').onclick = () => openImp(false);
 $('impUse').onclick = useImproved;
+$('impAdd').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) toggleTarget(+b.dataset.i); });
 $('impUnlocked').addEventListener('click', e => {
-  if (e.target.closest('[data-all]')) { unlockedIds().clear(); impSync(); draw(); return; }
+  if (e.target.closest('[data-all]')) { unlockedIds().clear(); droppedIds().clear(); impSync(); draw(); return; }
   const b = e.target.closest('[data-i]'); if (b) toggleLock(+b.dataset.i);
 });
 $('impAll').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) toggleLock(+b.dataset.i); });

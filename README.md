@@ -16,7 +16,7 @@ Or run it from your own computer:
 - Click a node to allocate it (the path is filled in for you), with search and highlighting
 - Totals of all allocated modifiers
 - **Builder**: mark the notables you care about and compare suggested trees
-- **Optimise**: get suggested improvements to the tree you have open
+- **Optimise**: get suggested improvements to the tree you have open, or fit a chosen notable into it
 - Any number of saved loadouts, in one dropdown, colour coded by where they are saved
 - Export and import layouts as JSON files, text or links; imports open as a preview until you save them
 - Import official **pathofexile.com** and **PoE Atlas Planner** links, or read a tree from a **screenshot**
@@ -53,6 +53,29 @@ only shown if it found something worth changing:
 Added nodes are shown in green and removed ones in red, with the stat changes listed. **Use this tree** opens an
 option as an unsaved preview, so your loadout isn't changed. Upgrade and Rework rely on the same farming-tree
 data as the builder, and neither judges profit. Unlocked notables are forgotten when you close the page.
+
+### Unlocked and not wanted
+
+Click a notable in your tree to change how Optimise treats it:
+
+- **Locked** (the start): kept.
+- **Unlocked** (one click): you're happy to give it up. It only goes if something better comes of it.
+- **Not wanted** (two clicks): always taken out, along with the small nodes in its cluster that only led to it. A
+  **Take out** option shows just that, and the other options work from the freed points.
+
+A third click, or a right-click, locks it again. A notable that is the only way to others you're keeping stays,
+and the tool says so.
+
+### Adding a notable
+
+With **↻ Optimise** open, click a notable or keystone your tree doesn't have (more than one if you like). Instead of
+the options above you get:
+
+- **Fit in**: adds it and keeps every locked notable, giving up small nodes if room is needed.
+- **Make room**: adds it by giving up a few notables, to keep more of the small nodes around the rest. It appears
+  when that trade differs from Fit in, and is the only option when there isn't room otherwise.
+
+Click the pick again, or its name in the panel, to go back to the usual options.
 
 ## Stat priorities
 
